@@ -82,6 +82,7 @@ class StreamChunk:
     finish_reason: str | None = None
     provider: str = ""
     model: str = ""
+    usage: dict[str, int] | None = None  # set on the final chunk when the provider reports it
 
 
 class Backend(Protocol):
@@ -143,9 +144,14 @@ class OpenAICompatBackend:
         import openai
 
         try:
-            stream = self._client.chat.completions.create(model=model, messages=messages, stream=True, **kwargs)
+            stream = self._client.chat.completions.create(
+                model=model, messages=messages, stream=True, stream_options={"include_usage": True}, **kwargs
+            )
             for chunk in stream:
                 if not chunk.choices:
+                    if getattr(chunk, "usage", None):
+                        yield StreamChunk(usage={"input": chunk.usage.prompt_tokens or 0, "output": chunk.usage.completion_tokens or 0},
+                                          provider=self.spec.name, model=model)
                     continue
                 choice = chunk.choices[0]
                 delta = choice.delta
@@ -244,6 +250,12 @@ class LLMRouter:
             if self.has_provider(p) and self.stats[p].breaker_until <= now
         ]
 
+    def cooldown_seconds(self, role: str) -> float:
+        """Seconds until the first configured provider of the role leaves its circuit breaker (0 if one is usable now)."""
+        now = self._clock()
+        waits = [max(0.0, self.stats[p].breaker_until - now) for p, _ in self.configured(role)]
+        return min(waits) if waits else 0.0
+
     def configured(self, role: str) -> list[tuple[str, str]]:
         return [(p, m) for p, m in self.chains[role] if self.has_provider(p)]
 
@@ -302,9 +314,12 @@ class LLMRouter:
         for provider, model in self._available(role):
             t0 = self._clock()
             started = False
+            usage: dict[str, int] | None = None
             try:
                 for chunk in self._backend(provider).stream(model, messages, **kwargs):
                     started = True
+                    if chunk.usage:
+                        usage = chunk.usage
                     yield chunk
             except ProviderCallError as err:
                 self._record_error(provider, err)
@@ -314,7 +329,7 @@ class LLMRouter:
                     raise UpstreamError(f"LLM stream from {provider} was interrupted", code="llm_stream_interrupted") from None
                 last = err
                 continue
-            self._record_ok(provider, None)
+            self._record_ok(provider, usage)
             log.info("llm stream served", extra={"role": role, "provider": provider, "model": model,
                                                  "latency_ms": int((self._clock() - t0) * 1000)})
             return

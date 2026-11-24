@@ -157,3 +157,17 @@ def test_speech_transcribe():
     s = Settings(llm_speech_chain="groq:whisper", _env_file=None)
     r = LLMRouter(s, backends={"groq": FakeBackend("groq")})
     assert r.transcribe("a.wav", b"x") == "hello"
+
+
+def test_stream_records_usage_and_cooldown_seconds():
+    class UsageBackend(FakeBackend):
+        def stream(self, model, messages, **kw):
+            yield StreamChunk("x", provider=self.name, model=model)
+            yield StreamChunk(usage={"input": 7, "output": 3}, provider=self.name, model=model)
+
+    clock = [0.0]
+    r = make({"groq": UsageBackend("groq")}, now=lambda: clock[0])
+    assert "".join(c.text for c in r.stream("reasoning", [])) == "x"
+    assert r.stats["groq"].input_tokens == 7 and r.stats["groq"].output_tokens == 3
+    r.stats["groq"].breaker_until = 12.0
+    assert r.cooldown_seconds("reasoning") == 12.0
