@@ -164,18 +164,73 @@ def dense_ranking(db: Session, user_id: uuid.UUID, project_id: uuid.UUID, query:
     return list(db.scalars(stmt))
 
 
-def lexical_ranking(db: Session, user_id: uuid.UUID, project_id: uuid.UUID, query: str, limit: int, filters: Filters | None = None) -> list[int]:
-    q = to_or_query(query)
-    if not q:
-        return []
-    tsq = func.websearch_to_tsquery("english", q)
-    stmt = (
-        select(Chunk.id)
-        .where(*_scope(project_id, user_id, filters), Chunk.tsv.op("@@")(tsq))
-        .order_by(func.ts_rank_cd(Chunk.tsv, tsq).desc(), Chunk.id)
-        .limit(limit)
+BM25_K1 = 1.2
+BM25_B = 0.75
+
+_BM25_SQL = """
+WITH q AS (SELECT DISTINCT lexeme FROM unnest(to_tsvector('english', :query)) AS t(lexeme)),
+scope AS (
+    SELECT id, tsv, length(tsv) AS dl FROM chunks
+    WHERE user_id = :user_id AND project_id = :project_id {extra}
+),
+stats AS (SELECT count(*)::float8 AS n, greatest(avg(dl), 1)::float8 AS avgdl FROM scope),
+terms AS (
+    SELECT s.id, u.lexeme, coalesce(array_length(u.positions, 1), 1)::float8 AS tf, s.dl
+    FROM scope s, unnest(s.tsv) AS u(lexeme, positions, weights)
+    WHERE u.lexeme IN (SELECT lexeme FROM q)
+),
+df AS (SELECT lexeme, count(*)::float8 AS df FROM terms GROUP BY lexeme)
+SELECT t.id
+FROM terms t JOIN df USING (lexeme) CROSS JOIN stats st
+GROUP BY t.id
+ORDER BY sum(
+    ln(1 + (st.n - df.df + 0.5) / (df.df + 0.5))
+    * t.tf * (:k1 + 1) / (t.tf + :k1 * (1 - :b + :b * t.dl / st.avgdl))
+) DESC, t.id
+LIMIT :limit
+"""
+
+
+def lexical_ranking(
+    db: Session,
+    user_id: uuid.UUID,
+    project_id: uuid.UUID,
+    query: str,
+    limit: int,
+    filters: Filters | None = None,
+    impl: str = "bm25",
+) -> list[int]:
+    """Full-text ranking inside Postgres. `bm25` (default) scores the query's lexemes with Okapi BM25
+    computed from the tsvector (IDF over the scoped chunks, term frequency from lexeme positions);
+    `ts_rank_cd` is Postgres' built-in cover-density rank, which has no IDF term."""
+    if impl == "ts_rank_cd":
+        q = to_or_query(query)
+        if not q:
+            return []
+        tsq = func.websearch_to_tsquery("english", q)
+        stmt = (
+            select(Chunk.id)
+            .where(*_scope(project_id, user_id, filters), Chunk.tsv.op("@@")(tsq))
+            .order_by(func.ts_rank_cd(Chunk.tsv, tsq).desc(), Chunk.id)
+            .limit(limit)
+        )
+        return list(db.scalars(stmt))
+    extra, params = "", {}
+    if filters:
+        if filters.document_ids:
+            extra += " AND document_id = ANY(:doc_ids)"
+            params["doc_ids"] = list(filters.document_ids)
+        if filters.sections:
+            extra += " AND section = ANY(:sections)"
+            params["sections"] = list(filters.sections)
+        if filters.chunk_types:
+            extra += " AND chunk_type = ANY(:chunk_types)"
+            params["chunk_types"] = list(filters.chunk_types)
+    rows = db.execute(
+        text(_BM25_SQL.format(extra=extra)),
+        {"query": query, "user_id": user_id, "project_id": project_id, "k1": BM25_K1, "b": BM25_B, "limit": limit, **params},
     )
-    return list(db.scalars(stmt))
+    return [r[0] for r in rows]
 
 
 def search(
