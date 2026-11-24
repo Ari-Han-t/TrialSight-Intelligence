@@ -10,11 +10,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import auth, documents, health, projects, search
+from app.api.routes import ask, auth, documents, health, projects, search, transcribe, work
 from app.core.config import get_settings
 from app.core.errors import AppError, RateLimitedError
 from app.core.logging import configure_logging, request_id_var
 from app.services import ingestion
+from app.work import runner as work_runner
 
 log = logging.getLogger("app")
 
@@ -31,15 +32,20 @@ def create_app() -> FastAPI:
                 log.warning("marked interrupted ingestion jobs as failed", extra={"count": n})
         except Exception:
             log.exception("could not reconcile ingestion jobs on startup")
+        try:
+            work_runner.fail_interrupted_jobs()
+        except Exception:
+            log.exception("could not reconcile work jobs on startup")
         yield
         ingestion.get_runner().shutdown()
+        work_runner.get_runner().shutdown()
 
     app = FastAPI(
         title="TrialSight API",
         version="2.0.0",
         lifespan=lifespan,
         description=(
-            "Evidence workbench for clinical-trial literature. Retrieval only in this phase. "
+            "Evidence workbench for clinical-trial literature: cited agent answers, evidence tables, risk of bias, reports. "
             "Outputs must be verified against the cited sources. Not medical advice."
         ),
     )
@@ -86,7 +92,7 @@ def create_app() -> FastAPI:
         log.exception("unhandled error")
         return JSONResponse(error_body("internal_error", "Internal server error"), status_code=500)
 
-    for r in (health.router, auth.router, projects.router, documents.router, search.router):
+    for r in (health.router, auth.router, projects.router, documents.router, search.router, ask.router, work.router, transcribe.router):
         app.include_router(r)
     return app
 
