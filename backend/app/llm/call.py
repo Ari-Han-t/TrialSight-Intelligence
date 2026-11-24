@@ -31,8 +31,8 @@ class Cancelled(Exception):
     """The caller cancelled the workflow (client disconnect or explicit cancel)."""
 
 
-class BudgetExceeded(Exception):
-    """The workflow used up its token budget."""
+class DeadlineExceeded(Exception):
+    """The workflow ran past its time limit."""
 
 
 @dataclass
@@ -83,6 +83,7 @@ class LLMClient:
         on_wait: Callable[[str, float], None] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         token_budget: int | None = None,
+        deadline: float | None = None,  # time.monotonic() value
         reasoning_effort: str | None = "low",
     ):
         self.router = router or get_router()
@@ -93,12 +94,16 @@ class LLMClient:
         self.on_wait = on_wait
         self._sleep = sleep
         self.token_budget = token_budget
+        self.deadline = deadline
         self.reasoning_effort = reasoning_effort
+        self.last_model: str | None = None  # 'provider:model' that served the most recent call
 
     # ------------------------------------------------------------------ helpers
     def check(self) -> None:
         if self.cancel is not None and self.cancel.is_set():
             raise Cancelled()
+        if self.deadline is not None and time.monotonic() > self.deadline:
+            raise DeadlineExceeded()
 
     def over_budget(self) -> bool:
         return self.token_budget is not None and self.meter.total >= self.token_budget
@@ -118,6 +123,13 @@ class LLMClient:
             kwargs = {**kwargs, "reasoning_effort": self.reasoning_effort}
         return kwargs
 
+    def _should_wait(self, exc: UpstreamError, role: str, attempt: int) -> bool:
+        """Wait and retry only when every provider is cooling down (rate limit / outage) for a bounded time.
+        A rejected request (HTTP 400) leaves no cool-down, so retrying the same call would not help."""
+        if exc.code != "llm_unavailable" or attempt >= self.max_retries:
+            return False
+        return 0 < self._cooldown(role) <= self.max_wait_seconds
+
     def _cooldown(self, role: str) -> float:
         return self.router.cooldown_seconds(role) if hasattr(self.router, "cooldown_seconds") else 0.0
 
@@ -130,12 +142,13 @@ class LLMClient:
             try:
                 res = self.router.chat(role, messages, **kwargs)
             except UpstreamError as exc:
-                if exc.code != "llm_unavailable" or attempt >= self.max_retries or self._cooldown(role) > self.max_wait_seconds:
+                if not self._should_wait(exc, role, attempt):
                     raise
                 attempt += 1
                 self._wait(role)
                 continue
             self.meter.add(res.usage)
+            self.last_model = f"{res.provider}:{res.model}"
             return res
 
     def stream(self, role: str, messages: list[dict], **kwargs: Any) -> Iterator[StreamChunk]:
@@ -147,13 +160,15 @@ class LLMClient:
             try:
                 for chunk in self.router.stream(role, messages, **kwargs):
                     started = True
+                    if chunk.provider:
+                        self.last_model = f"{chunk.provider}:{chunk.model}"
                     if chunk.usage:
                         self.meter.add(chunk.usage)
                     self.check()
                     yield chunk
                 return
             except UpstreamError as exc:
-                if started or exc.code != "llm_unavailable" or attempt >= self.max_retries or self._cooldown(role) > self.max_wait_seconds:
+                if started or not self._should_wait(exc, role, attempt):
                     raise
                 attempt += 1
                 self._wait(role)

@@ -49,6 +49,17 @@ class Settings(BaseSettings):
     llm_free_tier_data_use: bool = True
     describe_figures: bool = False  # vision-describe figures during ingestion
 
+    # --- agent / work products ----------------------------------------------------
+    agent_max_steps: int = 8
+    agent_token_budget: int = 45000  # input + output tokens across one /ask run (Groq free tier is token-per-minute limited)
+    agent_timeout_seconds: float = 180.0
+    agent_history_turns: int = 2
+    verifier_unsupported_threshold: float = 0.30
+    extraction_role: str = "fast"  # model role for evidence-table field extraction
+    rob_role: str = "reasoning"  # model role for risk-of-bias judgements
+    max_audio_bytes: int = 10 * MB
+    work_workers: int = 1
+
     # --- storage limits -----------------------------------------------------------
     # Neon's free tier is 0.5 GB total. PDFs are stored as bytea; chunks/embeddings/
     # thumbnails add roughly the same again, so 200 MB of PDFs per user is already
@@ -80,6 +91,9 @@ class Settings(BaseSettings):
     rl_search_per_minute: int = 30
     rl_upload_per_hour: int = 20
     rl_import_per_hour: int = 30
+    rl_ask_per_minute: int = 6
+    rl_work_per_hour: int = 20  # evidence-table / risk-of-bias / report runs
+    rl_transcribe_per_minute: int = 10
     rl_auth_per_minute: int = 10  # per client IP
 
     frontend_origins: str = "http://localhost:3000,http://localhost:5173"
