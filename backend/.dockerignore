@@ -35,3 +35,8 @@ data/
 # OS
 .DS_Store
 Thumbs.db
+
+.scratch/
+eval/data/
+tests/
+alembic/versions/__pycache__/
