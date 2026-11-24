@@ -1,68 +1,101 @@
-import logging
+"""Application settings, loaded from environment variables / backend/.env."""
+
+from __future__ import annotations
+
 from functools import lru_cache
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+MB = 1024 * 1024
+
 
 class Settings(BaseSettings):
-    app_name: str = "TrialSight Intelligence"
-    app_env: str = "development"
-    jwt_secret: str = "change-this-in-production"
-    jwt_algorithm: str = "HS256"
-    jwt_expire_minutes: int = 1440
-
-    database_url: str = "sqlite:///./data/app.db"
-    upload_dir: str = "./data/uploads"
-    redis_url: str | None = None
-
-    llm_provider: str = "groq"
-    groq_api_key: str | None = None
-    groq_model: str = "llama-3.1-8b-instant"
-
-    dense_vector_size: int = 768
-
-    max_file_size_bytes: int = 10 * 1024 * 1024
-    max_uploads_per_day: int = 5
-    max_files_per_upload: int = 1
-    max_queries_per_minute: int = 4
-    max_queries_per_day: int = 25
-    demo_global_queries_per_minute: int = 8
-    demo_global_queries_per_day: int = 250
-    max_input_tokens: int = 1200
-    max_generation_tokens: int = 500
-
-    groq_requests_per_minute: int = 20
-    groq_requests_per_day: int = 500
-    groq_tokens_per_minute: int = 4000
-    groq_tokens_per_day: int = 100000
-    groq_max_concurrent_requests: int = 2
-    groq_answer_scoring_enabled: bool = False
-
-    top_k_dense: int = 8
-    top_k_keyword: int = 8
-    top_k_final: int = 6
-    query_cache_ttl_seconds: int = 1800
-
-    frontend_origins: str = Field(default="http://localhost:3000,http://localhost:5173")
-
     model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
-        case_sensitive=False,
-        extra="ignore",
+        env_file=".env", env_file_encoding="utf-8", case_sensitive=False, extra="ignore"
     )
+
+    app_name: str = "TrialSight"
+    app_env: str = "development"  # development | production | test
+    log_level: str = "INFO"
+
+    # --- database -----------------------------------------------------------------
+    database_url: str = "postgresql://postgres:postgres@localhost:5432/trialsight"
+    db_pool_size: int = 3  # Neon's pooler multiplexes; keep the client pool small
+    db_max_overflow: int = 2
+
+    # --- auth ---------------------------------------------------------------------
+    secret_key: str = Field(default="dev-insecure-change-me")
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 60 * 24
+
+    # --- LLM providers (keys optional; a provider without a key is skipped) ---------
+    groq_api_key: str | None = None
+    gemini_api_key: str | None = None
+    openrouter_api_key: str | None = None
+    voyage_api_key: str | None = None
+
+    # Ordered fallbacks per role, as comma-separated "provider:model" entries.
+    llm_reasoning_chain: str = (
+        "groq:openai/gpt-oss-120b,gemini:gemini-2.5-flash,openrouter:google/gemma-4-31b-it:free"
+    )
+    llm_fast_chain: str = "groq:openai/gpt-oss-20b,gemini:gemini-2.5-flash-lite"
+    llm_vision_chain: str = "gemini:gemini-2.5-flash,groq:qwen/qwen3.8-27b,openrouter:google/gemma-4-31b-it:free"
+    llm_speech_chain: str = "groq:whisper-large-v3-turbo"
+    llm_timeout_seconds: float = 45.0
+    llm_breaker_seconds: int = 60  # skip a provider this long after a rate limit / outage
+    # Gemini's free tier may use prompts/outputs to improve Google products. The UI must warn
+    # users against uploading confidential documents while this is true.
+    llm_free_tier_data_use: bool = True
+    describe_figures: bool = False  # vision-describe figures during ingestion
+
+    # --- storage limits -----------------------------------------------------------
+    # Neon's free tier is 0.5 GB total. PDFs are stored as bytea; chunks/embeddings/
+    # thumbnails add roughly the same again, so 200 MB of PDFs per user is already
+    # generous for a demo. Lower it if many users share one free database.
+    max_file_bytes: int = 25 * MB
+    user_quota_bytes: int = 200 * MB
+    max_pages_per_document: int = 300
+
+    # --- ingestion / retrieval ----------------------------------------------------
+    ingestion_workers: int = 1
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_dim: int = 384
+    embedding_batch_size: int = 16
+    rerank_enabled: bool = False
+    rerank_backend: str = "local"  # local (fastembed cross-encoder) | voyage
+    rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
+    voyage_rerank_model: str = "rerank-2.5"
+    rerank_candidates: int = 30
+    chunk_target_words: int = 300  # ~400 tokens
+    chunk_overlap_words: int = 50
+
+    # --- external sources ---------------------------------------------------------
+    http_user_agent: str = "TrialSightBot/2.0 (clinical evidence workbench; research project)"
+    http_timeout_seconds: float = 25.0
+    http_min_interval_seconds: float = 0.4
+    http_cache_ttl_seconds: int = 3600
+
+    # --- rate limits (per user, in-process) ---------------------------------------
+    rl_search_per_minute: int = 30
+    rl_upload_per_hour: int = 20
+    rl_import_per_hour: int = 30
+    rl_auth_per_minute: int = 10  # per client IP
+
+    frontend_origins: str = "http://localhost:3000,http://localhost:5173"
 
     @property
     def cors_origins(self) -> list[str]:
-        return [item.strip() for item in self.frontend_origins.split(",") if item.strip()]
+        return [o.strip() for o in self.frontend_origins.split(",") if o.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env == "production"
 
 
 @lru_cache
 def get_settings() -> Settings:
-    s = Settings()
-    if s.app_env != "development" and s.jwt_secret == "change-this-in-production":
-        logging.getLogger(__name__).warning(
-            "JWT_SECRET is set to the default value. Set a strong, unique secret for production."
-        )
-    return s
+    settings = Settings()
+    if settings.is_production and settings.secret_key == "dev-insecure-change-me":
+        raise RuntimeError("SECRET_KEY must be set in production")
+    return settings

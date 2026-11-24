@@ -1,38 +1,45 @@
-from datetime import datetime, timedelta, timezone
-from uuid import uuid4
+from __future__ import annotations
 
-from fastapi import HTTPException, status
-from jose import JWTError, jwt
-from passlib.context import CryptContext
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+import bcrypt
+import jwt
 
 from app.core.config import get_settings
+from app.core.errors import AuthError
 
-
-settings = get_settings()
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# bcrypt only looks at the first 72 bytes; reject longer inputs instead of silently truncating.
+MAX_PASSWORD_BYTES = 72
 
 
 def hash_password(password: str) -> str:
-    return pwd_context.hash(password)
+    raw = password.encode("utf-8")
+    if len(raw) > MAX_PASSWORD_BYTES:
+        raise ValueError("password too long")
+    return bcrypt.hashpw(raw, bcrypt.gensalt()).decode("ascii")
 
 
 def verify_password(password: str, password_hash: str) -> bool:
-    return pwd_context.verify(password, password_hash)
-
-
-def create_access_token(user_id: str) -> str:
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.jwt_expire_minutes)
-    payload = {"sub": user_id, "exp": expires_at}
-    return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
-
-
-def decode_token(token: str) -> dict:
+    raw = password.encode("utf-8")
+    if len(raw) > MAX_PASSWORD_BYTES:
+        return False
     try:
-        return jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
-    except JWTError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from exc
+        return bcrypt.checkpw(raw, password_hash.encode("ascii"))
+    except ValueError:
+        return False
 
 
-def new_id() -> str:
-    return str(uuid4())
+def create_access_token(user_id: UUID) -> str:
+    s = get_settings()
+    exp = datetime.now(UTC) + timedelta(minutes=s.jwt_expire_minutes)
+    return jwt.encode({"sub": str(user_id), "exp": exp}, s.secret_key, algorithm=s.jwt_algorithm)
 
+
+def decode_access_token(token: str) -> UUID:
+    s = get_settings()
+    try:
+        payload = jwt.decode(token, s.secret_key, algorithms=[s.jwt_algorithm])
+        return UUID(payload["sub"])
+    except (jwt.PyJWTError, KeyError, ValueError) as exc:
+        raise AuthError("Invalid or expired token") from exc

@@ -1,44 +1,94 @@
+from __future__ import annotations
+
+import logging
+import time
+import uuid
 from contextlib import asynccontextmanager
-from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
-from app.api.routes.auth import router as auth_router
-from app.api.routes.rag import router as rag_router
+from app.api.routes import auth, documents, health, projects, search
 from app.core.config import get_settings
-from app.core.database import init_db
-from app.rate_limit.middleware import RateLimitMiddleware
-from app.services.retrieval import retrieval_service
+from app.core.errors import AppError, RateLimitedError
+from app.core.logging import configure_logging, request_id_var
+from app.services import ingestion
+
+log = logging.getLogger("app")
 
 
-settings = get_settings()
+def create_app() -> FastAPI:
+    settings = get_settings()
+    configure_logging(settings.log_level, json_logs=settings.is_production)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        try:
+            n = ingestion.fail_interrupted_jobs()
+            if n:
+                log.warning("marked interrupted ingestion jobs as failed", extra={"count": n})
+        except Exception:
+            log.exception("could not reconcile ingestion jobs on startup")
+        yield
+        ingestion.get_runner().shutdown()
+
+    app = FastAPI(
+        title="TrialSight API",
+        version="2.0.0",
+        lifespan=lifespan,
+        description=(
+            "Evidence workbench for clinical-trial literature. Retrieval only in this phase. "
+            "Outputs must be verified against the cited sources. Not medical advice."
+        ),
+    )
+    app.add_middleware(
+        CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"],
+        allow_credentials=False,
+    )
+
+    @app.middleware("http")
+    async def request_context(request: Request, call_next):
+        rid = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+        token = request_id_var.set(rid)
+        t0 = time.perf_counter()
+        try:
+            response = await call_next(request)
+        finally:
+            request_id_var.reset(token)
+        response.headers["X-Request-ID"] = rid
+        log.info(
+            "request",
+            extra={"method": request.method, "path": request.url.path, "status": response.status_code,
+                   "ms": int((time.perf_counter() - t0) * 1000)},
+        )
+        return response
+
+    def error_body(code: str, message: str, details=None) -> dict:
+        body: dict = {"error": {"code": code, "message": message}}
+        if details is not None:
+            body["error"]["details"] = details
+        return body
+
+    @app.exception_handler(AppError)
+    async def app_error(_: Request, exc: AppError):
+        headers = {"Retry-After": str(exc.retry_after)} if isinstance(exc, RateLimitedError) else None
+        return JSONResponse(error_body(exc.code, exc.message), status_code=exc.status_code, headers=headers)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_: Request, exc: RequestValidationError):
+        details = [{"loc": list(e["loc"]), "msg": e["msg"]} for e in exc.errors()]
+        return JSONResponse(error_body("validation_error", "Invalid request", details), status_code=422)
+
+    @app.exception_handler(Exception)
+    async def unhandled(_: Request, exc: Exception):
+        log.exception("unhandled error")
+        return JSONResponse(error_body("internal_error", "Internal server error"), status_code=500)
+
+    for r in (health.router, auth.router, projects.router, documents.router, search.router):
+        app.include_router(r)
+    return app
 
 
-@asynccontextmanager
-async def lifespan(_: FastAPI):
-    Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
-    Path("./data").mkdir(parents=True, exist_ok=True)
-    init_db()
-    retrieval_service.warm()
-    yield
-
-
-app = FastAPI(title=settings.app_name, lifespan=lifespan)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins or ["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-app.add_middleware(RateLimitMiddleware)
-
-
-@app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
-
-
-app.include_router(auth_router)
-app.include_router(rag_router)
+app = create_app()

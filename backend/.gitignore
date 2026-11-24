@@ -21,3 +21,5 @@ sentence-transformers/
 
 # Env
 .env
+
+.scratch/

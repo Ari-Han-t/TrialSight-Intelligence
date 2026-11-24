@@ -1,31 +1,66 @@
-from collections.abc import Generator
+from __future__ import annotations
 
-from fastapi import Depends, HTTPException, status
+import uuid
+from collections.abc import Callable
+
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from app.core.database import get_session
-from app.core.security import decode_token
-from app.models.db import User
+from app.core.config import get_settings
+from app.core.db import get_db
+from app.core.errors import AuthError, NotFoundError
+from app.core.rate_limit import limiter
+from app.core.security import decode_access_token
+from app.models.orm import Document, IngestionJob, Project, User
+
+bearer = HTTPBearer(auto_error=False, description="JWT from POST /auth/login")
 
 
-bearer_scheme = HTTPBearer(auto_error=False)
-
-
-def get_db() -> Generator[Session, None, None]:
-    yield from get_session()
-
-
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
+def current_user(
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer), db: Session = Depends(get_db)
 ) -> User:
-    if credentials is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing bearer token")
-
-    payload = decode_token(credentials.credentials)
-    user = db.get(User, payload["sub"])
+    if creds is None:
+        raise AuthError("Not authenticated")
+    user = db.get(User, decode_access_token(creds.credentials))
     if user is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+        raise AuthError("User no longer exists")
     return user
 
+
+def owned_project(db: Session, user: User, project_id: uuid.UUID) -> Project:
+    project = db.get(Project, project_id)
+    if project is None or project.user_id != user.id:
+        raise NotFoundError("Project not found")  # 404, never 403: do not reveal other users' ids
+    return project
+
+
+def owned_document(db: Session, user: User, document_id: uuid.UUID) -> Document:
+    doc = db.get(Document, document_id)
+    if doc is None or doc.user_id != user.id:
+        raise NotFoundError("Document not found")
+    return doc
+
+
+def owned_job(db: Session, user: User, job_id: uuid.UUID) -> IngestionJob:
+    job = db.get(IngestionJob, job_id)
+    if job is None or job.user_id != user.id:
+        raise NotFoundError("Job not found")
+    return job
+
+
+def user_rate_limit(bucket: str, setting: str, window_seconds: int) -> Callable[..., None]:
+    """Dependency factory: limit per authenticated user. The limit is read from settings per call."""
+
+    def dep(user: User = Depends(current_user)) -> None:
+        limiter.check(bucket, str(user.id), getattr(get_settings(), setting), window_seconds)
+
+    return dep
+
+
+def ip_rate_limit(bucket: str, setting: str, window_seconds: int) -> Callable[..., None]:
+    def dep(request: Request) -> None:
+        ip = request.client.host if request.client else "unknown"
+        limiter.check(bucket, ip, getattr(get_settings(), setting), window_seconds)
+
+    return dep
