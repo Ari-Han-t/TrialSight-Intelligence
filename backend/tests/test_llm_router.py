@@ -1,0 +1,159 @@
+import pytest
+
+from app.core.config import Settings
+from app.core.errors import UpstreamError
+from app.llm.router import ChatResult, LLMRouter, ProviderCallError, StreamChunk, parse_chain
+
+
+class FakeBackend:
+    def __init__(self, name, failures=None, text="ok"):
+        self.name, self.failures, self.text = name, list(failures or []), text
+        self.calls = 0
+
+    def _maybe_fail(self):
+        self.calls += 1
+        if self.failures:
+            err = self.failures.pop(0)
+            if err is not None:
+                raise err
+
+    def chat(self, model, messages, **kw):
+        self._maybe_fail()
+        return ChatResult(self.text, [], self.name, model, {"input": 3, "output": 2})
+
+    def stream(self, model, messages, **kw):
+        self._maybe_fail()
+        for part in ("a", "b"):
+            yield StreamChunk(part, provider=self.name, model=model)
+
+    def transcribe(self, model, filename, data, **kw):
+        self._maybe_fail()
+        return "hello"
+
+
+def make(backends, now=None):
+    clock = now if now is not None else (lambda: 0.0)
+    s = Settings(
+        llm_reasoning_chain="groq:m1,gemini:m2,openrouter:vendor/m3:free",
+        llm_breaker_seconds=60,
+        _env_file=None,
+    )
+    return LLMRouter(s, backends=backends, clock=clock)
+
+
+def test_parse_chain_keeps_colons_in_model_ids():
+    assert parse_chain("openrouter:vendor/m3:free, groq:x") == [("openrouter", "vendor/m3:free"), ("groq", "x")]
+    with pytest.raises(ValueError):
+        parse_chain("nobody:model")
+
+
+def test_primary_serves_when_healthy():
+    g, m = FakeBackend("groq"), FakeBackend("gemini")
+    r = make({"groq": g, "gemini": m})
+    res = r.chat("reasoning", [{"role": "user", "content": "hi"}])
+    assert (res.provider, g.calls, m.calls) == ("groq", 1, 0)
+
+
+def test_falls_through_on_429_and_opens_breaker_with_retry_after():
+    t = [0.0]
+    g = FakeBackend("groq", [ProviderCallError("x", status_code=429, retry_after=30)])
+    m = FakeBackend("gemini")
+    r = make({"groq": g, "gemini": m}, lambda: t[0])
+    assert r.chat("reasoning", []).provider == "gemini"
+    assert r.chat("reasoning", []).provider == "gemini"  # groq skipped while cooling down
+    assert g.calls == 1
+    t[0] = 31.0  # Retry-After (30s) elapsed -> groq is tried again
+    assert r.chat("reasoning", []).provider == "groq"
+    h = r.health()["providers"]["groq"]
+    assert h["rate_limited"] == 1 and h["errors"] == 1 and h["ok"] == 1
+
+
+def test_default_breaker_when_no_retry_after():
+    t = [0.0]
+    g = FakeBackend("groq", [ProviderCallError("x", status_code=503)])
+    r = make({"groq": g, "gemini": FakeBackend("gemini")}, lambda: t[0])
+    r.chat("reasoning", [])
+    t[0] = 59.0
+    assert r.chat("reasoning", []).provider == "gemini"
+    t[0] = 61.0
+    assert r.chat("reasoning", []).provider == "groq"
+
+
+def test_timeouts_and_connection_errors_fall_through():
+    g = FakeBackend("groq", [ProviderCallError("t", timeout=True)])
+    m = FakeBackend("gemini", [ProviderCallError("c")])
+    o = FakeBackend("openrouter")
+    r = make({"groq": g, "gemini": m, "openrouter": o})
+    assert r.chat("reasoning", []).provider == "openrouter"
+
+
+def test_bad_request_falls_through_without_breaker():
+    g = FakeBackend("groq", [ProviderCallError("bad", status_code=400)])
+    r = make({"groq": g, "gemini": FakeBackend("gemini")})
+    assert r.chat("reasoning", []).provider == "gemini"
+    assert r.chat("reasoning", []).provider == "groq"  # no cooldown for a 400
+
+
+def test_missing_key_provider_is_skipped():
+    r = make({"gemini": FakeBackend("gemini")})  # groq/openrouter have no backend (no key)
+    assert r.chat("reasoning", []).provider == "gemini"
+
+
+def test_all_failing_raises_upstream_error_without_prompt_content():
+    g = FakeBackend("groq", [ProviderCallError("x", status_code=500)])
+    r = make({"groq": g})
+    with pytest.raises(UpstreamError) as e:
+        r.chat("reasoning", [{"role": "user", "content": "SECRET PROMPT"}])
+    assert "SECRET" not in str(e.value.message)
+    assert e.value.code == "llm_unavailable"
+
+
+def test_no_provider_configured():
+    r = make({})
+    with pytest.raises(UpstreamError) as e:
+        r.chat("reasoning", [])
+    assert e.value.code == "llm_unconfigured"
+
+
+def test_stream_falls_through_before_first_chunk_but_not_after():
+    g = FakeBackend("groq", [ProviderCallError("x", status_code=429)])
+    r = make({"groq": g, "gemini": FakeBackend("gemini")})
+    chunks = list(r.stream("reasoning", []))
+    assert chunks[0].provider == "gemini" and "".join(c.text for c in chunks) == "ab"
+
+    class Dies(FakeBackend):
+        def stream(self, model, messages, **kw):
+            yield StreamChunk("partial", provider="groq", model=model)
+            raise ProviderCallError("boom", status_code=500)
+
+    r2 = make({"groq": Dies("groq"), "gemini": FakeBackend("gemini")})
+    got = []
+    with pytest.raises(UpstreamError) as e:
+        for c in r2.stream("reasoning", []):
+            got.append(c.text)
+    assert got == ["partial"] and e.value.code == "llm_stream_interrupted"
+
+
+def test_usage_counters_and_health_shape():
+    r = make({"groq": FakeBackend("groq")})
+    r.chat("reasoning", [])
+    h = r.health()
+    assert h["providers"]["groq"]["input_tokens"] == 3 and h["providers"]["groq"]["output_tokens"] == 2
+    assert h["providers"]["groq"]["configured"] is True and h["providers"]["gemini"]["configured"] is False
+    assert [x["provider"] for x in h["roles"]["reasoning"]] == ["groq"]
+    assert "free_tier_data_use" in h
+
+
+def test_auth_failure_disables_provider_for_long_time():
+    t = [0.0]
+    g = FakeBackend("groq", [ProviderCallError("k", status_code=401)])
+    r = make({"groq": g, "gemini": FakeBackend("gemini")}, lambda: t[0])
+    r.chat("reasoning", [])
+    t[0] = 200.0
+    assert r.chat("reasoning", []).provider == "gemini"
+
+
+def test_speech_transcribe():
+    s = Settings(llm_speech_chain="groq:whisper", _env_file=None)
+    r = LLMRouter(s, backends={"groq": FakeBackend("groq")})
+    assert r.transcribe("a.wav", b"x") == "hello"
