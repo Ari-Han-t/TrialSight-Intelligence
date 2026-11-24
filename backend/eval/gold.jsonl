@@ -1,0 +1,30 @@
+{"id": "ox01", "doc": "PMC6937915", "question": "What was the primary outcome of the oxytocin infusion dose-finding study at caesarean delivery?", "pages": [1, 2], "note": "abstract + methods"}
+{"id": "ox02", "doc": "PMC6937915", "question": "How many women were enrolled and how many completed the oxytocin study?", "pages": [3], "note": "results first paragraph"}
+{"id": "ox03", "doc": "PMC6937915", "question": "How were participants randomised and how was blinding to the oxytocin dose maintained?", "pages": [2], "note": "sealed opaque envelopes, same 50 ml/h rate"}
+{"id": "ox04", "doc": "PMC6937915", "question": "What was the estimated ED95 of oxytocin infusion after a 1 IU bolus, with its confidence interval?", "pages": [1, 3, 4], "note": "7.72 IU/h (5.80-12.67)"}
+{"id": "ox05", "doc": "PMC6937915", "question": "What assumptions were used to calculate the sample size for the dose-response trend?", "pages": [3], "note": "Cochran-Armitage, 78 subjects, 90% power"}
+{"id": "ox06", "doc": "PMC6937915", "question": "Was tachycardia or any other side effect more common with higher oxytocin infusion rates?", "pages": [4, 6], "note": "text p4, Table 3 p6"}
+{"id": "vd01", "doc": "PMC9012360", "question": "What were the primary outcomes of the vitamin D3 trial in pregnant women living with HIV?", "pages": [1, 2, 6], "note": "HIV progression/death, SGA, stunting"}
+{"id": "vd02", "doc": "PMC9012360", "question": "How many pregnant women were randomly assigned to vitamin D3 versus placebo?", "pages": [2, 8], "note": "1,148 vs 1,152"}
+{"id": "vd03", "doc": "PMC9012360", "question": "What was the hazard ratio for maternal HIV progression or death with vitamin D3 supplementation?", "pages": [2, 11], "note": "HR 1.21 (0.97-1.52)"}
+{"id": "vd04", "doc": "PMC9012360", "question": "Were there any cases of hypercalcemia or hypersensitivity reactions to the supplements?", "pages": [2, 14], "note": "none; one hypersensitivity in placebo"}
+{"id": "vd05", "doc": "PMC9012360", "question": "Which women were eligible for enrollment in the Tanzanian vitamin D trial?", "pages": [4, 5], "note": "eligibility criteria"}
+{"id": "vd06", "doc": "PMC9012360", "question": "What daily dose of vitamin D3 was given, and until when?", "pages": [1, 4], "note": "3,000 IU until 1 year postpartum"}
+{"id": "vd07", "doc": "PMC9012360", "question": "What power assumptions justified the target of 2,300 women?", "pages": [6, 7], "note": "sample size paragraph spans p6-7"}
+{"id": "ma01", "doc": "PMC9591057", "question": "What was the primary outcome of the malaria chemoprevention trial in children with sickle cell anemia?", "pages": [1, 5], "note": "clinical malaria incidence at 12 months"}
+{"id": "ma02", "doc": "PMC9591057", "question": "How many children were randomized to daily Proguanil, monthly SP-AQ and monthly DP?", "pages": [1], "note": "81 / 83 / 82"}
+{"id": "ma03", "doc": "PMC9591057", "question": "How was randomization performed in the Kenyan sickle cell trial, and was it blinded?", "pages": [4], "note": "block size 9, open-label"}
+{"id": "ma04", "doc": "PMC9591057", "question": "Why was SP-AQ administration temporarily suspended during the trial?", "pages": [6, 7], "note": "DSMB, 4 deaths among SP-AQ recipients"}
+{"id": "ma05", "doc": "PMC9591057", "question": "Which children could be enrolled, and what exclusion criteria applied?", "pages": [4], "note": "age >12 months <10 years; exclusions"}
+{"id": "ma06", "doc": "PMC9591057", "question": "How was the sample size of 246 children determined?", "pages": [6], "note": "simulations, 65 per arm, 20% loss to follow-up"}
+{"id": "ma07", "doc": "PMC9591057", "question": "Did monthly DP reduce dactylitis compared with daily Proguanil?", "pages": [2], "note": "IRR 0.47"}
+{"id": "gd01", "doc": "PMC9455881", "question": "What was the primary outcome of the TARGET trial of glycaemic targets in gestational diabetes?", "pages": [1, 5], "note": "large for gestational age"}
+{"id": "gd02", "doc": "PMC9455881", "question": "What fasting and postprandial glucose thresholds defined the tighter versus less tight targets?", "pages": [1, 4], "note": "FPG 5.0 vs <5.5 etc."}
+{"id": "gd03", "doc": "PMC9455881", "question": "How many hospitals took part and how were they allocated to implementation dates?", "pages": [1, 2, 4], "note": "10 hospitals, 5 dates, clusters of 2"}
+{"id": "gd04", "doc": "PMC9455881", "question": "Did women using tighter targets need more metformin or insulin?", "pages": [9, 12], "note": "metformin 55.5% vs 42.5%; insulin 34.3% vs 32.3%"}
+{"id": "gd05", "doc": "PMC9455881", "question": "What sample size was planned and what difference in large-for-gestational-age babies could it detect?", "pages": [6], "note": "1,080 participants, 90% power, 13% to 7%"}
+{"id": "gd06", "doc": "PMC9455881", "question": "Who funded the gestational diabetes trial?", "pages": [2], "note": "Health Research Council of New Zealand"}
+{"id": "st01", "doc": "PMC9255731", "question": "What was the primary outcome of the PEITEM door-to-needle time trial?", "pages": [1, 2], "note": "proportion with DNT <= 60 min"}
+{"id": "st02", "doc": "PMC9255731", "question": "How many hospitals and stroke patients were included in the cluster-randomized trial?", "pages": [1, 4], "note": "22 hospitals, 1,634 patients"}
+{"id": "st03", "doc": "PMC9255731", "question": "What proportion of patients achieved a favorable functional outcome at 90 days in each group?", "pages": [2, 8], "note": "55.6% vs 50.4%"}
+{"id": "st04", "doc": "PMC9255731", "question": "What was the sample size calculation assuming an intracluster correlation coefficient?", "pages": [5], "note": "1,424 patients, ICC 0.05, 80% power"}

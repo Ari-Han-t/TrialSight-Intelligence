@@ -41,10 +41,10 @@ class FakeEmbedder:
 def test_schema() -> Iterator[str]:
     if not INTEGRATION:
         pytest.skip("set TRIALSIGHT_INTEGRATION=1 to run database integration tests")
-    from alembic import command
     from alembic.config import Config
     from sqlalchemy import text
 
+    from alembic import command
     from app.core.config import get_settings
     from app.core.db import direct_url, make_engine, session_factory, set_session_factory
 
