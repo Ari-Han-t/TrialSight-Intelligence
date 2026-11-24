@@ -190,3 +190,128 @@ class IngestionJob(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+
+
+# ------------------------------------------------------------------------------ Phase B
+
+TURN_STATUSES = ("running", "done", "failed", "cancelled")
+WORK_KINDS = ("evidence_table", "risk_of_bias")
+WORK_STATUSES = ("queued", "running", "ready", "failed")
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = _now()
+
+
+class Turn(Base):
+    """One question and its answer, with the agent trace, citations and verification result."""
+
+    __tablename__ = "turns"
+    __table_args__ = (
+        CheckConstraint("status in ('running','done','failed','cancelled')", name="ck_turns_status"),
+        Index("ix_turns_conversation_created", "conversation_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    question: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="running")
+    citations: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    verification: Mapped[dict | None] = mapped_column(JSONB)
+    trace: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    usage: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now()
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class WorkJob(Base):
+    """Background work product run (evidence table or risk-of-bias extraction) with progress."""
+
+    __tablename__ = "work_jobs"
+    __table_args__ = (
+        CheckConstraint("kind in ('evidence_table','risk_of_bias')", name="ck_work_jobs_kind"),
+        CheckConstraint("status in ('queued','running','ready','failed')", name="ck_work_jobs_status"),
+        Index("ix_work_jobs_project_created", "project_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(10), default="queued")
+    progress: Mapped[int] = mapped_column(Integer, default=0)  # 0-100
+    message: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    params: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
+    usage: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = _now()
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class EvidenceRow(Base):
+    """One row of the evidence table: all extracted cells of one document (cells is a JSON object
+    field -> {value, citations, confidence, status, edited})."""
+
+    __tablename__ = "evidence_rows"
+    __table_args__ = (UniqueConstraint("project_id", "document_id", name="uq_evidence_project_document"),)
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"))
+    cells: Mapped[dict] = mapped_column(JSONB)
+    meta: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class RobAssessment(Base):
+    """Cochrane RoB 2 draft for one document: five domains plus a derived overall judgement."""
+
+    __tablename__ = "rob_assessments"
+    __table_args__ = (UniqueConstraint("project_id", "document_id", name="uq_rob_project_document"),)
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"))
+    domains: Mapped[dict] = mapped_column(JSONB)
+    overall: Mapped[dict] = mapped_column(JSONB)
+    meta: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class CellEdit(Base):
+    """Edit history of evidence-table cells and risk-of-bias domains (who, when, old, new)."""
+
+    __tablename__ = "cell_edits"
+    __table_args__ = (Index("ix_cell_edits_target", "target", "target_id"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    target: Mapped[str] = mapped_column(String(10))  # evidence | rob
+    target_id: Mapped[uuid.UUID] = mapped_column()
+    field: Mapped[str] = mapped_column(String(60))
+    old: Mapped[dict | None] = mapped_column(JSONB)
+    new: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = _now()
+
+
+class Report(Base):
+    __tablename__ = "reports"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    question: Mapped[str] = mapped_column(Text, default="")
+    blocks: Mapped[list] = mapped_column(JSONB)  # structured content; markdown/DOCX/PDF are rendered from it
+    markdown: Mapped[str] = mapped_column(Text)
+    meta: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = _now()
