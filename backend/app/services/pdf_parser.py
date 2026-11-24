@@ -112,8 +112,8 @@ def _blocks(page: pymupdf.Page) -> list[_Block]:
             first = spans[0]
             lines.append(
                 _Line(
-                    text="".join(s["text"] for s in ln["spans"]),
-                    first_span=first["text"],
+                    text="".join(s["text"] for s in ln["spans"]).replace("\x00", ""),
+                    first_span=first["text"].replace("\x00", ""),
                     first_bold=bool(first["flags"] & 16) or "bold" in first.get("font", "").lower(),
                     size=max(s["size"] for s in spans),
                 )
@@ -121,6 +121,10 @@ def _blocks(page: pymupdf.Page) -> list[_Block]:
         if lines:
             out.append(_Block(tuple(b["bbox"]), lines))
     return out
+
+
+def _clean_meta(value: str | None) -> str | None:
+    return value.replace("\x00", "").strip() if value else value
 
 
 def _norm_hf(text: str) -> str:
@@ -151,7 +155,7 @@ def _inside(b: tuple[float, float, float, float], area: tuple[float, float, floa
 
 
 def _clean_cell(c: object) -> str:
-    return re.sub(r"\s+", " ", str(c or "")).strip()
+    return re.sub(r"\s+", " ", str(c or "").replace("\x00", "")).strip()
 
 
 def _extract_tables(page: pymupdf.Page, has_caption: bool) -> list[tuple[tuple[float, float, float, float], list[list[str]]]]:
@@ -310,7 +314,7 @@ def _parse(doc: pymupdf.Document, thumbnails: bool) -> ParsedPdf:
     page1 = blocks_by_page[0]
     font_title = _font_title(page1, doc[0].rect.height)
     pdf_meta = doc.metadata or {}
-    md.title = choose_title(font_title, pdf_meta.get("title"), first_text)
+    md.title = choose_title(_clean_meta(font_title), _clean_meta(pdf_meta.get("title")), first_text)
     if md.title:
         after = [b.text for b in page1 if b.text.strip() and b.text.strip() not in md.title][:6]
         # skip blocks that are part of the title itself

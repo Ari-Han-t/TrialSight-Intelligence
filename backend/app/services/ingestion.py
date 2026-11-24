@@ -39,7 +39,14 @@ def _now() -> datetime:
 # ---------------------------------------------------------------------------- creation
 
 def _existing(db: Session, project_id: uuid.UUID, user_id: uuid.UUID, sha: str) -> Document | None:
-    return db.scalar(select(Document).where(Document.project_id == project_id, Document.user_id == user_id, Document.sha256 == sha))
+    """The document already in this project for this content, if any. A failed earlier attempt is
+    discarded so the same source can simply be imported again."""
+    doc = db.scalar(select(Document).where(Document.project_id == project_id, Document.user_id == user_id, Document.sha256 == sha))
+    if doc is not None and doc.status == "failed":
+        db.delete(doc)
+        db.commit()
+        return None
+    return doc
 
 
 def _new_job(db: Session, doc: Document, kind: str) -> IngestionJob:

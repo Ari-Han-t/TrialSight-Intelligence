@@ -65,5 +65,5 @@ def test_parse_synthetic_pdf():
 
 
 def test_parse_rejects_bad_pdf():
-    with pytest.raises(Exception):
+    with pytest.raises((ValueError, RuntimeError)):
         parse_pdf(b"%PDF-1.4 not really")

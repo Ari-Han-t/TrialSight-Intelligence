@@ -43,7 +43,7 @@ class PoliteClient:
     def _request(self, url: str, params: dict | None, max_bytes: int | None = None) -> httpx.Response:
         host = urlparse(url).netloc
         last_exc: Exception | None = None
-        for attempt in range(3):
+        for attempt in range(4):
             self._wait(host)
             try:
                 resp = self._client.get(url, params=params)
@@ -51,9 +51,9 @@ class PoliteClient:
                 last_exc = exc
                 time.sleep(1.0 * (attempt + 1))
                 continue
-            if resp.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+            if resp.status_code in (429, 500, 502, 503, 504) and attempt < 3:
                 retry_after = resp.headers.get("Retry-After", "")
-                time.sleep(min(float(retry_after) if retry_after.isdigit() else 2.0 * (attempt + 1), 10.0))
+                time.sleep(min(float(retry_after) if retry_after.isdigit() else 2.0 ** (attempt + 1), 15.0))
                 continue
             if resp.status_code == 404:
                 raise NotFoundError(f"Not found at {host}")
