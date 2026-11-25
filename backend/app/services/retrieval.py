@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+import time
 import uuid
 from collections import defaultdict
 from collections.abc import Sequence
@@ -69,6 +70,30 @@ def to_or_query(question: str) -> str:
     return " or ".join(dict.fromkeys(t.lower() for t in tokens))
 
 
+def weighted_rrf_fuse(rankings: Sequence[Sequence[int]], weights: Sequence[float], k: int = RRF_K) -> list[tuple[int, float]]:
+    """Weighted RRF: score(d) = sum_r w_r / (k + rank_r(d)). Equal weights give plain RRF (up to a constant factor)."""
+    scores: dict[int, float] = defaultdict(float)
+    first_seen: dict[int, int] = {}
+    for ranking, w in zip(rankings, weights):
+        for rank, item in enumerate(ranking, start=1):
+            scores[item] += w / (k + rank)
+            first_seen.setdefault(item, len(first_seen))
+    return sorted(scores.items(), key=lambda kv: (-kv[1], first_seen[kv[0]]))
+
+
+def rank_norm_fuse(rankings: Sequence[Sequence[int]], weights: Sequence[float]) -> list[tuple[int, float]]:
+    """Rank-normalised linear fusion: each ranker gives 1 - (rank-1)/n to the items it returned (n = its list length),
+    0 to the others; scores are summed with the ranker weights."""
+    scores: dict[int, float] = defaultdict(float)
+    first_seen: dict[int, int] = {}
+    for ranking, w in zip(rankings, weights):
+        n = max(1, len(ranking))
+        for rank, item in enumerate(ranking, start=1):
+            scores[item] += w * (1 - (rank - 1) / n)
+            first_seen.setdefault(item, len(first_seen))
+    return sorted(scores.items(), key=lambda kv: (-kv[1], first_seen[kv[0]]))
+
+
 # ---------------------------------------------------------------------------- rerankers
 
 class Reranker(Protocol):
@@ -102,15 +127,19 @@ class VoyageReranker:
         self._key, self._model = api_key, model
 
     def scores(self, query: str, passages: Sequence[str]) -> list[float]:
-        try:
-            resp = httpx.post(
-                "https://api.voyageai.com/v1/rerank",
-                headers={"Authorization": f"Bearer {self._key}"},
-                json={"query": query, "documents": list(passages), "model": self._model, "top_k": len(passages)},
-                timeout=30,
-            )
-        except httpx.HTTPError as exc:
-            raise UpstreamError("Voyage rerank is unreachable") from exc
+        for attempt in range(4):
+            try:
+                resp = httpx.post(
+                    "https://api.voyageai.com/v1/rerank",
+                    headers={"Authorization": f"Bearer {self._key}"},
+                    json={"query": query, "documents": list(passages), "model": self._model, "top_k": len(passages)},
+                    timeout=30,
+                )
+            except httpx.HTTPError as exc:
+                raise UpstreamError("Voyage rerank is unreachable") from exc
+            if resp.status_code != 429 or attempt == 3:
+                break
+            time.sleep(21)  # the free tier allows 3 requests per minute
         if resp.status_code >= 400:
             raise UpstreamError(f"Voyage rerank returned HTTP {resp.status_code}")
         out = [0.0] * len(passages)
@@ -247,6 +276,8 @@ def search(
     rerank_backend: str | None = None,
     filters: Filters | None = None,
     candidates: int | None = None,
+    fusion: str = "rrf",  # rrf | weighted_rrf | rank_norm
+    weights: dict[str, float] | None = None,  # per ranker: {"dense": w, "lexical": w}; default 1.0 each
 ) -> list[Hit]:
     s = get_settings()
     n = candidates or max(s.rerank_candidates, top_k * 3)
@@ -258,7 +289,16 @@ def search(
     if mode not in ("hybrid", "dense", "lexical"):
         raise ValueError(f"unknown mode {mode}")
 
-    fused = rrf_fuse(list(rankings.values())) if len(rankings) > 1 else [(i, 1.0 / (RRF_K + r)) for r, i in enumerate(next(iter(rankings.values())), 1)]
+    w = [(weights or {}).get(name, 1.0) for name in rankings]
+    if len(rankings) > 1 and fusion == "weighted_rrf":
+        fused = weighted_rrf_fuse(list(rankings.values()), w)
+    elif len(rankings) > 1 and fusion == "rank_norm":
+        fused = rank_norm_fuse(list(rankings.values()), w)
+    elif len(rankings) > 1:
+        fused = rrf_fuse(list(rankings.values()))
+    else:
+        fused = None
+    fused = fused if fused is not None else [(i, 1.0 / (RRF_K + r)) for r, i in enumerate(next(iter(rankings.values())), 1)]
     pool = fused[: (s.rerank_candidates if (rerank if rerank is not None else s.rerank_enabled) else top_k)]
     if not pool:
         return []

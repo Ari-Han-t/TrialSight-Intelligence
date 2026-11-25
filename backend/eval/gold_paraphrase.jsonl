@@ -1,0 +1,20 @@
+{"id": "pox01", "doc": "PMC6937915", "question": "Which endpoint did the study of uterotonic drip rates in women having a C-section aim to determine?", "pages": [1, 2], "note": "paraphrase of ox01"}
+{"id": "pox02", "doc": "PMC6937915", "question": "How many mothers were recruited into the study of the labour-inducing hormone and how many finished it?", "pages": [3], "note": "paraphrase of ox02"}
+{"id": "pox03", "doc": "PMC6937915", "question": "Which method assigned mothers to dose groups, and how were clinicians kept unaware of the infusion strength?", "pages": [2], "note": "paraphrase of ox03"}
+{"id": "pox04", "doc": "PMC6937915", "question": "What drip speed gave a 95% chance of effective uterine tone after a single-unit loading dose, with its uncertainty range?", "pages": [1, 3, 4], "note": "paraphrase of ox04"}
+{"id": "pox06", "doc": "PMC6937915", "question": "Did faster drip rates cause a higher heart rate or other unwanted effects?", "pages": [4, 6], "note": "paraphrase of ox06"}
+{"id": "pvd01", "doc": "PMC9012360", "question": "What were the main endpoints of the sunshine-vitamin supplement trial in expectant mothers carrying HIV?", "pages": [1, 2, 6], "note": "paraphrase of vd01"}
+{"id": "pvd03", "doc": "PMC9012360", "question": "How much did cholecalciferol change the risk of disease worsening or death in the mothers?", "pages": [2, 11], "note": "paraphrase of vd03"}
+{"id": "pvd04", "doc": "PMC9012360", "question": "Did anyone develop high blood calcium or allergic reactions from the pills?", "pages": [2, 14], "note": "paraphrase of vd04"}
+{"id": "pvd05", "doc": "PMC9012360", "question": "Who was allowed to join the Tanzanian pregnancy supplement study?", "pages": [4, 5], "note": "paraphrase of vd05"}
+{"id": "pvd06", "doc": "PMC9012360", "question": "How many international units per day of the supplement were taken, and for how long?", "pages": [1, 4], "note": "paraphrase of vd06"}
+{"id": "pma01", "doc": "PMC9591057", "question": "What was the main endpoint of the study of preventive antimalarial drugs for children with sickle cell disease?", "pages": [1, 5], "note": "paraphrase of ma01"}
+{"id": "pma03", "doc": "PMC9591057", "question": "How were children allocated to treatment arms in Kenya, and were participants masked?", "pages": [4], "note": "paraphrase of ma03"}
+{"id": "pma04", "doc": "PMC9591057", "question": "What caused one of the monthly regimens to be put on hold for a while?", "pages": [6, 7], "note": "paraphrase of ma04"}
+{"id": "pma05", "doc": "PMC9591057", "question": "What were the age limits and the reasons for turning children away from the antimalarial study?", "pages": [4], "note": "paraphrase of ma05"}
+{"id": "pma07", "doc": "PMC9591057", "question": "Was there less painful swelling of the fingers and toes with the artemisinin combination than with the daily tablet?", "pages": [2], "note": "paraphrase of ma07"}
+{"id": "pgd01", "doc": "PMC9455881", "question": "What was the main endpoint of the study on blood sugar goals during diabetic pregnancy, in terms of unusually big newborns?", "pages": [1, 5], "note": "paraphrase of gd01"}
+{"id": "pgd04", "doc": "PMC9455881", "question": "Were more pregnant women on the stricter glucose goals given glucose-lowering pills or injections?", "pages": [9, 12], "note": "paraphrase of gd04"}
+{"id": "pgd06", "doc": "PMC9455881", "question": "Which organisation paid for the pregnancy diabetes research in New Zealand?", "pages": [2], "note": "paraphrase of gd06"}
+{"id": "pst02", "doc": "PMC9255731", "question": "How many clinics and patients took part in the cluster-randomised clot-busting study?", "pages": [1, 4], "note": "paraphrase of st02"}
+{"id": "pst03", "doc": "PMC9255731", "question": "What share of stroke patients were doing well three months later in each arm?", "pages": [2, 8], "note": "paraphrase of st03"}
