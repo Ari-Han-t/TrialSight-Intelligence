@@ -171,3 +171,21 @@ def test_stream_records_usage_and_cooldown_seconds():
     assert r.stats["groq"].input_tokens == 7 and r.stats["groq"].output_tokens == 3
     r.stats["groq"].breaker_until = 12.0
     assert r.cooldown_seconds("reasoning") == 12.0
+
+
+def test_rate_limit_blocks_only_the_limited_model_of_a_provider():
+    class ModelBackend(FakeBackend):
+        def chat(self, model, messages, **kw):
+            self.calls += 1
+            if model == "m1":
+                raise ProviderCallError("HTTP 429", status_code=429, retry_after=30)
+            return ChatResult(f"served by {model}", [], self.name, model, {})
+
+    s = Settings(llm_reasoning_chain="groq:m1,groq:m2", _env_file=None)
+    clock = [0.0]
+    r = LLMRouter(s, backends={"groq": ModelBackend("groq")}, clock=lambda: clock[0])
+    assert r.chat("reasoning", []).text == "served by m2"
+    assert r.chat("reasoning", []).text == "served by m2"  # m1 is cooling down, m2 keeps serving
+    assert r.cooldown_seconds("reasoning") == 0.0
+    clock[0] = 31.0
+    assert [m for _, m in r._available("reasoning")] == ["m1", "m2"]

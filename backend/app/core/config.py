@@ -37,7 +37,7 @@ class Settings(BaseSettings):
 
     # Ordered fallbacks per role, as comma-separated "provider:model" entries.
     llm_reasoning_chain: str = (
-        "groq:openai/gpt-oss-120b,gemini:gemini-2.5-flash,openrouter:openrouter/free"
+        "groq:openai/gpt-oss-120b,gemini:gemini-2.5-flash,groq:openai/gpt-oss-20b,openrouter:openrouter/free"
     )
     llm_fast_chain: str = "groq:openai/gpt-oss-20b,gemini:gemini-2.5-flash-lite,openrouter:openrouter/free"
     llm_vision_chain: str = "gemini:gemini-2.5-flash,groq:qwen/qwen3.8-27b,openrouter:openrouter/free"

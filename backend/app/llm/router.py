@@ -238,6 +238,7 @@ class LLMRouter:
             "speech": parse_chain(self.settings.llm_speech_chain),
         }
         self.stats: dict[str, ProviderStats] = {name: ProviderStats() for name in PROVIDERS}
+        self._model_breaker: dict[tuple[str, str], float] = {}
 
     # ---- provider availability ----------------------------------------------------
     def _key(self, provider: str) -> str | None:
@@ -262,13 +263,16 @@ class LLMRouter:
         return [
             (p, m)
             for p, m in self.chains[role]
-            if self.has_provider(p) and self.stats[p].breaker_until <= now
+            if self.has_provider(p) and self._breaker_until(p, m) <= now
         ]
+
+    def _breaker_until(self, provider: str, model: str) -> float:
+        return max(self.stats[provider].breaker_until, self._model_breaker.get((provider, model), 0.0))
 
     def cooldown_seconds(self, role: str) -> float:
         """Seconds until the first configured provider of the role leaves its circuit breaker (0 if one is usable now)."""
         now = self._clock()
-        waits = [max(0.0, self.stats[p].breaker_until - now) for p, _ in self.configured(role)]
+        waits = [max(0.0, self._breaker_until(p, m) - now) for p, m in self.configured(role)]
         return min(waits) if waits else 0.0
 
     def configured(self, role: str) -> list[tuple[str, str]]:
@@ -284,7 +288,7 @@ class LLMRouter:
                 st.input_tokens += usage.get("input", 0)
                 st.output_tokens += usage.get("output", 0)
 
-    def _record_error(self, provider: str, err: ProviderCallError) -> None:
+    def _record_error(self, provider: str, err: ProviderCallError, model: str | None = None) -> None:
         with self._lock:
             st = self.stats[provider]
             st.calls += 1
@@ -296,7 +300,12 @@ class LLMRouter:
                 base = err.retry_after if err.retry_after else self.settings.llm_breaker_seconds
                 if err.kind == "auth":
                     base = MAX_BREAKER_SECONDS
-                st.breaker_until = self._clock() + min(float(base), MAX_BREAKER_SECONDS)
+                until = self._clock() + min(float(base), MAX_BREAKER_SECONDS)
+                if err.kind == "rate_limited" and model:
+                    # provider rate limits are per model (e.g. Groq's gpt-oss-120b and gpt-oss-20b have separate quotas)
+                    self._model_breaker[(provider, model)] = until
+                else:
+                    st.breaker_until = until
 
     def _no_provider(self, role: str, last: ProviderCallError | None) -> UpstreamError:
         if not self.configured(role):
@@ -312,7 +321,7 @@ class LLMRouter:
             try:
                 result = self._backend(provider).chat(model, messages, **kwargs)
             except ProviderCallError as err:
-                self._record_error(provider, err)
+                self._record_error(provider, err, model)
                 log.warning("llm call failed", extra={"role": role, "provider": provider, "model": model, "kind": err.kind})
                 last = err
                 continue
@@ -337,7 +346,7 @@ class LLMRouter:
                         usage = chunk.usage
                     yield chunk
             except ProviderCallError as err:
-                self._record_error(provider, err)
+                self._record_error(provider, err, model)
                 log.warning("llm stream failed", extra={"role": role, "provider": provider, "model": model,
                                                         "kind": err.kind, "mid_stream": started})
                 if started:
@@ -356,7 +365,7 @@ class LLMRouter:
             try:
                 text = self._backend(provider).transcribe(model, filename, data)
             except ProviderCallError as err:
-                self._record_error(provider, err)
+                self._record_error(provider, err, model)
                 last = err
                 continue
             self._record_ok(provider, None)
