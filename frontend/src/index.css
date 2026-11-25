@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens. Components use the semantic names (bg-surface, text-muted, border-line ...) and never raw colours,
+   so light and dark stay in sync. Text/background pairs below meet WCAG AA (4.5:1). */
+:root {
+  --c-bg: #f5f6f4;
+  --c-surface: #ffffff;
+  --c-sunken: #eceee9;
+  --c-ink: #182326;
+  --c-muted: #556266;
+  --c-line: #d9ded9;
+  --c-line-strong: #b9c2bd;
+  --c-accent: #0d6669;
+  --c-accent-hover: #0a5154;
+  --c-accent-ink: #ffffff;
+  --c-accent-soft: #dcefee;
+  --c-accent-soft-ink: #094547;
+  --c-warn-bg: #fbf0d4;
+  --c-warn-ink: #6b4500;
+  --c-bad-bg: #fbe3e1;
+  --c-bad-ink: #8f1f24;
+  --c-good-bg: #dcf0e2;
+  --c-good-ink: #17592f;
+  --c-mark: #fde68a;
+  color-scheme: light;
+}
+.dark {
+  --c-bg: #0e1517;
+  --c-surface: #151e21;
+  --c-sunken: #101719;
+  --c-ink: #e4eaea;
+  --c-muted: #9badb0;
+  --c-line: #26343a;
+  --c-line-strong: #3a4c53;
+  --c-accent: #5cc0bb;
+  --c-accent-hover: #7fd2ce;
+  --c-accent-ink: #062123;
+  --c-accent-soft: #163332;
+  --c-accent-soft-ink: #a6e3df;
+  --c-warn-bg: #3a2e12;
+  --c-warn-ink: #f0cf84;
+  --c-bad-bg: #3b1d1f;
+  --c-bad-ink: #f3a7aa;
+  --c-good-bg: #15331f;
+  --c-good-ink: #9fd9b1;
+  --c-mark: #6b5a12;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--c-bg);
+  --color-surface: var(--c-surface);
+  --color-sunken: var(--c-sunken);
+  --color-ink: var(--c-ink);
+  --color-muted: var(--c-muted);
+  --color-line: var(--c-line);
+  --color-line-strong: var(--c-line-strong);
+  --color-accent: var(--c-accent);
+  --color-accent-hover: var(--c-accent-hover);
+  --color-accent-ink: var(--c-accent-ink);
+  --color-accent-soft: var(--c-accent-soft);
+  --color-accent-soft-ink: var(--c-accent-soft-ink);
+  --color-warn-bg: var(--c-warn-bg);
+  --color-warn-ink: var(--c-warn-ink);
+  --color-bad-bg: var(--c-bad-bg);
+  --color-bad-ink: var(--c-bad-ink);
+  --color-good-bg: var(--c-good-bg);
+  --color-good-ink: var(--c-good-ink);
+  --color-mark: var(--c-mark);
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+html {
+  background: var(--c-bg);
+}
+body {
+  margin: 0;
+  background: var(--c-bg);
+  color: var(--c-ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+mark {
+  background: var(--c-mark);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.sr-only-skip {
+  position: absolute;
+  left: -9999px;
+}
+.sr-only-skip:focus {
+  left: 8px;
+  top: 8px;
+  z-index: 100;
+  background: var(--c-surface);
+  padding: 8px 12px;
+  border: 1px solid var(--c-line-strong);
+  border-radius: 6px;
+}
