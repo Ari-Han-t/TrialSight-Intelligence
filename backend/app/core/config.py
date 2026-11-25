@@ -104,6 +104,18 @@ class Settings(BaseSettings):
 
     frontend_origins: str = "http://localhost:3000,http://localhost:5173"
 
+    # --- Claude integration (MCP + OAuth) -------------------------------------------
+    # Public origin of this API as clients reach it (https://api.example.com, no trailing slash). Used for the OAuth issuer, the
+    # discovery documents and the WWW-Authenticate challenge. When empty it is derived from the request (Host / X-Forwarded-Proto).
+    public_base_url: str = ""
+    # Where the OAuth consent page lives (the web app). Defaults to the first entry of FRONTEND_ORIGINS.
+    frontend_url: str = ""
+    rl_mcp_per_minute: int = 60  # per API key / OAuth grant
+    rl_oauth_register_per_hour: int = 20  # per client IP
+    rl_oauth_token_per_minute: int = 60  # per client IP
+    max_api_keys_per_user: int = 10
+    mcp_ask_timeout_seconds: float = 150.0  # the MCP `ask` tool gives up (and cancels the run) after this long
+
     @property
     def reasoning_chain(self) -> str:
         return self.llm_reasoning_chain or (
@@ -114,6 +126,10 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         return [o.strip() for o in self.frontend_origins.split(",") if o.strip()]
+
+    @property
+    def consent_base_url(self) -> str:
+        return (self.frontend_url or (self.cors_origins[0] if self.cors_origins else "")).rstrip("/")
 
     @property
     def is_production(self) -> bool:

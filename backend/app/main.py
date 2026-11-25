@@ -10,10 +10,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import ask, auth, documents, health, projects, search, transcribe, work
+from app.api.routes import ask, auth, connect, documents, health, projects, search, transcribe, work
 from app.core.config import get_settings
 from app.core.errors import AppError, RateLimitedError
 from app.core.logging import configure_logging, request_id_var
+from app.mcp_api import oauth
+from app.mcp_api import server as mcp_server
 from app.services import ingestion
 from app.work import runner as work_runner
 
@@ -22,6 +24,7 @@ log = logging.getLogger("app")
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    mcp_asgi, mcp = mcp_server.build()
     configure_logging(settings.log_level, json_logs=settings.is_production)
 
     @asynccontextmanager
@@ -36,7 +39,8 @@ def create_app() -> FastAPI:
             work_runner.fail_interrupted_jobs()
         except Exception:
             log.exception("could not reconcile work jobs on startup")
-        yield
+        async with mcp.session_manager.run():  # the MCP transport needs its session manager for the app's lifetime
+            yield
         ingestion.get_runner().shutdown()
         work_runner.get_runner().shutdown()
 
@@ -92,8 +96,24 @@ def create_app() -> FastAPI:
         log.exception("unhandled error")
         return JSONResponse(error_body("internal_error", "Internal server error"), status_code=500)
 
-    for r in (health.router, auth.router, projects.router, documents.router, search.router, ask.router, work.router, transcribe.router):
+    for r in (health.router, auth.router, projects.router, documents.router, search.router, ask.router, work.router, transcribe.router, connect.router):
         app.include_router(r)
+
+    # --- Claude integration: OAuth 2.1 authorization server (/oauth), discovery documents and the MCP endpoint ---
+    app.mount("/oauth", oauth.build_app())
+
+    @app.get("/.well-known/oauth-authorization-server", include_in_schema=False)
+    @app.get("/.well-known/oauth-authorization-server/oauth", include_in_schema=False)
+    def oauth_as_metadata(request: Request):
+        return JSONResponse(oauth.authorization_server_metadata(oauth.public_origin(request.headers, request.url.scheme)))
+
+    @app.get("/.well-known/oauth-protected-resource", include_in_schema=False)
+    @app.get("/.well-known/oauth-protected-resource/mcp", include_in_schema=False)
+    def oauth_resource_metadata(request: Request):
+        return JSONResponse(oauth.protected_resource_metadata(oauth.public_origin(request.headers, request.url.scheme)))
+
+    # Exactly /mcp (no trailing slash): a Mount would answer /mcp with a redirect to /mcp/, which MCP clients do not follow.
+    app.add_route("/mcp", mcp_asgi, methods=["GET", "POST", "DELETE"])
     return app
 
 

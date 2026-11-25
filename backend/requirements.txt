@@ -16,3 +16,4 @@ fastembed==0.9.1
 numpy==2.5.5
 openpyxl==3.1.5
 python-docx==1.2.0
+mcp==1.30.0

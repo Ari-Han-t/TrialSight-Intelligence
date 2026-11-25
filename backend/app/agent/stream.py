@@ -74,7 +74,7 @@ def create_turn(db, user_id: uuid.UUID, project_id: uuid.UUID, question: str, co
 
 def _usage(llm: LLMClient, result: RunResult, started: float) -> dict:
     return {**llm.meter.as_dict(), "steps": result.steps, "tool_calls": result.tool_calls, "latency_ms": int((time.monotonic() - started) * 1000),
-            "model": llm.last_model}
+            "model": llm.last_model, "models": dict(llm.models)}
 
 
 def _work(q: queue.Queue, cancel: threading.Event, turn_id: uuid.UUID, conversation_id: uuid.UUID, user_id: uuid.UUID, project_id: uuid.UUID,
