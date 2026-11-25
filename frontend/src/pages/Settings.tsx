@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Card, Field, Input, Notice, PageHeader } from "../components/ui";
 import { useAuth } from "../hooks/auth";
 import { useProjects } from "../hooks/project";
@@ -16,6 +16,10 @@ export function Settings() {
   const { theme, toggle } = useTheme();
   const [name, setName] = useState(current?.name ?? "");
   const [desc, setDesc] = useState(current?.description ?? "");
+  useEffect(() => {
+    setName(current?.name ?? "");
+    setDesc(current?.description ?? "");
+  }, [current?.id, current?.name, current?.description]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const used = me?.storage.used_bytes ?? 0;

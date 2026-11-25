@@ -158,7 +158,7 @@ export function SourcePanel({ source, onClose }: { source: SourceRef; onClose?: 
       <div className="min-h-0 flex-1 overflow-auto px-4 py-3" role="tabpanel" id={`panel-${view}`} aria-labelledby={`tab-${view}`}>
         {showImage && view === "page" ? (
           <>
-            {img.loading && <Spinner label="Rendering page" />}
+            {img.loading && <Spinner label="Loading the page (the first page of a document can take several seconds)" />}
             {img.error && <Notice tone="warn">Could not render this page ({img.error}). The page text is available in the other tab.</Notice>}
             {img.url && (
               <>

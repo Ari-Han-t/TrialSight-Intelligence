@@ -11,7 +11,7 @@ export function WorkJobBar({ job, running, label }: { job: WorkJob | null; runni
         </p>
         <ProgressBar value={job.progress} label={label} />
         <p className="text-[13px] text-muted">
-          {job.message ?? "Working through each paper."} Free model tiers can pause for a rate-limit wait, so this can take several minutes. You can leave this page; the job continues.
+          {(job.message ?? "Working through each paper").replace(/[.\s]+$/, "")}. Free model tiers can pause for a rate-limit wait, so this can take several minutes. You can leave this page; the job continues.
         </p>
       </div>
     );
