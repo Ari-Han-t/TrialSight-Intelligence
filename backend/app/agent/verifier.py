@@ -95,7 +95,7 @@ def verify_answer(db: Session, llm: LLMClient, user_id: uuid.UUID, answer: str, 
         lines = "\n".join(f"{start + k}. {c.text} (cites: {', '.join(str(i) for i in c.chunk_ids)})" for k, c in enumerate(batch, 1))
         user = f"<data untrusted=\"true\">\n{excerpts}\n</data>\n\nClaims:\n{lines}"
         try:
-            out = llm.json("fast", [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], VerifierOut, max_tokens=900, temperature=0)
+            out = llm.json("fast", [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], VerifierOut, max_tokens=700, temperature=0)
         except UpstreamError as exc:
             log.warning("verifier call failed", extra={"code": exc.code})
             continue

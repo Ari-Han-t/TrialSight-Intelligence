@@ -41,7 +41,7 @@ def score(field: str, value, gold: dict) -> bool:
 
 def run_role(db, ctx, docs, gold, role: str) -> dict:
     out: dict = {}
-    llm = LLMClient(reasoning_effort="low")
+    llm = LLMClient(reasoning_effort="low", max_retries=10, max_wait_seconds=150)
     t0 = time.monotonic()
     for pmcid, g in gold.items():
         if pmcid.startswith("_"):
@@ -62,7 +62,11 @@ def main() -> None:
     db = new_session()
     ctx = get_or_create_context(db)
     docs = documents_by_key(db, ctx)
-    runs = {role: run_role(db, ctx, docs, gold, role) for role in roles}
+    raw_path = EXTRACTION_GOLD_PATH.parent / ".extraction_raw.json"  # earlier runs of other roles are kept and reported together
+    runs = json.loads(raw_path.read_text(encoding="utf-8")) if raw_path.exists() else {}
+    for role in roles:
+        runs[role] = run_role(db, ctx, docs, gold, role)
+        raw_path.write_text(json.dumps(runs, default=str), encoding="utf-8")
     write_report(runs, gold)
 
 

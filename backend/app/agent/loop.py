@@ -100,7 +100,7 @@ class AgentRun:
         raise AssertionError("unreachable")
 
     def _stream_once(self, messages: list[dict], use_tools: bool, first_step: bool) -> tuple[str, list[dict], bool]:
-        kwargs: dict[str, Any] = {"max_tokens": 1800}
+        kwargs: dict[str, Any] = {"max_tokens": 1100}  # Groq counts max_tokens against its per-minute token limit when admitting a request
         if use_tools:
             kwargs.update(tools=T.TOOL_SCHEMAS, tool_choice="auto")
         text_parts: list[str] = []

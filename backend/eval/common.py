@@ -65,4 +65,7 @@ def write_section(name: str, body: str) -> None:
     for key in SECTION_ORDER:
         if key in sections:
             parts += [f"<!-- section:{key} -->", sections[key], f"<!-- /section:{key} -->", ""]
+    notes = EVAL_DIR / "notes.md"  # hand-written caveats, appended after the generated sections
+    if notes.exists():
+        parts += [notes.read_text(encoding="utf-8").strip(), ""]
     RESULTS_PATH.write_text("\n".join(parts), encoding="utf-8")

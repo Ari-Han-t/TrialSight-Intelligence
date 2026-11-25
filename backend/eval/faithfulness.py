@@ -40,7 +40,7 @@ def load_gold() -> dict[str, dict]:
 
 def run_one(db, ctx, question: str) -> dict:
     events: list[tuple[str, dict]] = []
-    llm = LLMClient(reasoning_effort="low", on_wait=lambda role, s: events.append(("wait", {"seconds": s})))
+    llm = LLMClient(reasoning_effort="low", max_retries=6, max_wait_seconds=90, on_wait=lambda role, s: events.append(("wait", {"seconds": s})))
     t0 = time.monotonic()
     run = AgentRun(db=db, llm=llm, user_id=ctx.user.id, project_id=ctx.project.id, question=question, emit=lambda e, d: events.append((e, d)))
     res = run.run()

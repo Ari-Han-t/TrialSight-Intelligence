@@ -24,3 +24,4 @@ sentence-transformers/
 
 .scratch/
 eval/.faithfulness_raw.json
+eval/.extraction_raw.json

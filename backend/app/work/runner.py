@@ -97,7 +97,7 @@ def process_work_job(job_id: uuid.UUID) -> None:
         def on_wait(_role: str, seconds: float) -> None:
             _set(db, job, message=f"Waiting {int(seconds)}s for the model provider's rate limit")
 
-        llm = _llm_factory(on_wait) if _llm_factory else LLMClient(on_wait=on_wait, reasoning_effort="low")
+        llm = _llm_factory(on_wait) if _llm_factory else LLMClient(on_wait=on_wait, reasoning_effort="low", max_retries=8, max_wait_seconds=150)  # background jobs can afford to wait out rate limits
         try:
             doc_ids = [uuid.UUID(x) for x in job.params.get("document_ids") or []] or None
             studies = pipeline.study_documents(db, job.user_id, job.project_id, doc_ids)
