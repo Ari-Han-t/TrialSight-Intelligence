@@ -51,8 +51,8 @@ class Settings(BaseSettings):
     describe_figures: bool = False  # vision-describe figures during ingestion
 
     # --- agent / work products ----------------------------------------------------
-    agent_max_steps: int = 8
-    agent_token_budget: int = 45000  # input + output tokens across one /ask run (Groq free tier is token-per-minute limited)
+    agent_max_steps: int = 6
+    agent_token_budget: int = 30000  # input + output tokens across one /ask run (Groq free tier is token-per-minute limited)
     agent_timeout_seconds: float = 180.0
     agent_history_turns: int = 2
     verifier_unsupported_threshold: float = 0.30

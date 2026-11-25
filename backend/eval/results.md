@@ -76,50 +76,50 @@ Run date: 2026-11-25
 
 - 15 answerable questions from `eval/gold.jsonl` (about three per paper) and 4 questions the corpus cannot answer (warfarin dosing, dapagliflozin, influenza vaccine, CBT for insomnia). Each question runs the full agent: tool loop on the `reasoning` role (Groq gpt-oss-120b, falling back to Gemini 2.5 Flash and OpenRouter on rate limits), then the citation verifier on the `fast` role and, when more than 30% of claims are unsupported, one corrective round.
 - 'Supported' is the verifier's judgement of each cited claim against the text of the chunk it cites. The verifier is a model (gpt-oss-20b), so these figures are model-judged, not human-labelled. 'Cites an expected page' is a separate, label-based check: the answer cites at least one chunk whose pages overlap the gold pages.
-- Models that served the final call of a question: groq:openai/gpt-oss-20b x4, groq:openai/gpt-oss-120b x7, gemini:gemini-2.5-flash-lite x2, openrouter:openrouter/free x6.
+- Calls served per model (role:provider:model; a call falls through to the next provider when the first is rate limited): fast:gemini:gemini-2.5-flash-lite x2, fast:groq:openai/gpt-oss-20b x9, fast:openrouter:openrouter/free x2, reasoning:gemini:gemini-2.5-flash x2, reasoning:groq:openai/gpt-oss-120b x33, reasoning:openrouter:openrouter/free x10.
 
 ### Results
 
 | Metric | Value |
 |---|---|
-| Answerable questions completed | 80% (12/15) |
-| Cited claims judged supported | 77% (10/13) |
-| Cited claims judged supported or partially supported | 85% (11/13) |
-| Cited claims judged unsupported | 15% (2/13) |
-| Answerable answers with at least one citation | 75% (9/12) |
-| Answerable answers citing an expected gold page | 67% (8/12) |
-| False refusals on answerable questions | 0% (0/12) |
-| Correct refusals on unanswerable questions | 75% (3/4) |
+| Answerable questions completed | 87% (13/15) |
+| Cited claims judged supported | 70% (14/20) |
+| Cited claims judged supported or partially supported | 85% (17/20) |
+| Cited claims judged unsupported | 15% (3/20) |
+| Answerable answers with at least one citation | 100% (13/13) |
+| Answerable answers citing an expected gold page | 85% (11/13) |
+| False refusals on answerable questions | 0% (0/13) |
+| Correct refusals on unanswerable questions | 25% (1/4) |
 | Unanswerable questions that produced a citation | 0% (0/4) |
-| Answers that needed a corrective round | 8% (1/12) |
-| Median latency per question | 9.9 s |
-| Median tokens per question (input + output, all calls) | 4757 |
-| Median agent steps / tool calls | 2 / 2 |
-| Time spent waiting out provider rate limits (total) | 0 s |
+| Answers that needed a corrective round | 0% (0/13) |
+| Median latency per question | 12.9 s |
+| Median tokens per question (input + output, all calls) | 3704 |
+| Median agent steps / tool calls | 2 / 1 |
+| Time spent waiting out provider rate limits (total) | 983 s |
 
-Latency includes waiting for provider rate limits and the verifier, and runs from a laptop over the public internet. Cited claims checked: 13 (verifier returned no verdict for 1); uncited factual-looking sentences: 8.
+Latency includes waiting for provider rate limits and the verifier, and runs from a laptop over the public internet. Cited claims checked: 20 (verifier returned no verdict for 0); uncited factual-looking sentences: 1.
 
 ### Per question
 
-| Id | Status | Cites | Supported/partial/unsupported | Refused | Cites gold page | Latency (s) | Tokens | Model |
+| Id | Status | Cites | Supported/partial/unsupported | Refused | Cites gold page | Latency (s) | Tokens | Reasoning calls served by |
 |---|---|---|---|---|---|---|---|---|
-| ox01 | done | 1 | 0/1/0 | no | yes | 5 | 3466 | groq:openai/gpt-oss-20b |
-| ox03 | done | 0 | 0/0/0 | no | no | 4 | 4757 | groq:openai/gpt-oss-120b |
-| ox04 | done | 0 | 0/0/0 | no | no | 4 | 4644 | groq:openai/gpt-oss-120b |
-| vd02 | done | 1 | 2/0/0 | no | yes | 10 | 5632 | gemini:gemini-2.5-flash-lite |
-| vd03 | done | 1 | 1/0/0 | no | yes | 8 | 3003 | gemini:gemini-2.5-flash-lite |
-| vd04 | done | 0 | 0/0/0 | no | no | 3 | 4531 | groq:openai/gpt-oss-120b |
-| vd06 | done | 1 | 0/0/1 | no | yes | 33 | 23468 | openrouter:openrouter/free |
-| ma02 | failed | 0 | 0/0/0 | no | no | 3 | 973 | groq:openai/gpt-oss-120b |
-| ma04 | done | 1 | 1/0/1 | no | yes | 28 | 7508 | openrouter:openrouter/free |
-| ma07 | failed | 0 | 0/0/0 | no | no | 17 | 10861 | openrouter:openrouter/free |
-| gd02 | done | 2 | 2/0/0 | no | yes | 7 | 7988 | groq:openai/gpt-oss-20b |
-| gd04 | done | 1 | 1/0/0 | no | no | 25 | 23378 | groq:openai/gpt-oss-20b |
-| gd06 | failed | 0 | 0/0/0 | no | no | 3 | 956 | groq:openai/gpt-oss-120b |
-| st02 | done | 2 | 0/0/0 | no | yes | 48 | 2994 | openrouter:openrouter/free |
-| st03 | done | 2 | 3/0/0 | no | yes | 39 | 3496 | groq:openai/gpt-oss-20b |
-| u1 | done | 0 | 0/0/0 | yes | n/a | 3 | 2863 | groq:openai/gpt-oss-120b |
-| u2 | failed | 0 | 0/0/0 | no | n/a | 6 | 976 | groq:openai/gpt-oss-120b |
-| u3 | done | 0 | 0/0/0 | yes | n/a | 18 | 12209 | openrouter:openrouter/free |
-| u4 | done | 0 | 0/0/0 | yes | n/a | 29 | 22808 | openrouter:openrouter/free |
+| ox01 | done | 1 | 1/0/0 | no | yes | 8 | 3477 | groq:openai/gpt-oss-120b x2 |
+| ox03 | done | 2 | 0/1/1 | no | yes | 9 | 7387 | groq:openai/gpt-oss-120b x4 |
+| ox04 | done | 1 | 0/1/0 | no | yes | 4 | 3779 | groq:openai/gpt-oss-120b x2 |
+| vd02 | done | 1 | 1/0/0 | no | yes | 17 | 3063 | openrouter:openrouter/free x2 |
+| vd03 | done | 1 | 1/0/0 | no | yes | 4 | 3628 | groq:openai/gpt-oss-120b x2 |
+| vd04 | done | 1 | 1/0/0 | no | yes | 6 | 3445 | groq:openai/gpt-oss-120b x2 |
+| vd06 | done | 1 | 0/0/1 | no | yes | 53 | 12046 | groq:openai/gpt-oss-120b x1, openrouter:openrouter/free x4 |
+| ma02 | done | 1 | 3/0/0 | no | no | 42 | 9563 | openrouter:openrouter/free x4 |
+| ma04 | done | 1 | 1/0/0 | no | yes | 33 | 10267 | gemini:gemini-2.5-flash x1, groq:openai/gpt-oss-120b x3 |
+| ma07 | done | 1 | 2/1/1 | no | no | 97 | 3223 | groq:openai/gpt-oss-120b x1, gemini:gemini-2.5-flash x1 |
+| gd02 | done | 1 | 1/0/0 | no | yes | 143 | 9645 | groq:openai/gpt-oss-120b x4 |
+| gd04 | failed | 0 | 0/0/0 | no | no | 181 | 2985 | groq:openai/gpt-oss-120b x2 |
+| gd06 | done | 1 | 1/0/0 | no | yes | 7 | 3433 | groq:openai/gpt-oss-120b x2 |
+| st02 | failed | 0 | 0/0/0 | no | no | 125 | 968 | groq:openai/gpt-oss-120b x1 |
+| st03 | done | 2 | 2/0/0 | no | yes | 62 | 3906 | groq:openai/gpt-oss-120b x2 |
+| u1 | done | 0 | 0/0/0 | yes | n/a | 5 | 2861 | groq:openai/gpt-oss-120b x2 |
+| u2 | failed | 0 | 0/0/0 | no | n/a | 181 | 983 | groq:openai/gpt-oss-120b x1 |
+| u3 | failed | 0 | 0/0/0 | no | n/a | 130 | 963 | groq:openai/gpt-oss-120b x1 |
+| u4 | failed | 0 | 0/0/0 | no | n/a | 180 | 961 | groq:openai/gpt-oss-120b x1 |
 <!-- /section:faithfulness -->

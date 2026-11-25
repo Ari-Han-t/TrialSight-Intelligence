@@ -241,3 +241,11 @@ def test_interrupted_stream_is_retried_and_empty_final_is_forced(rig):
                          chat_handler=lambda role, msgs: "Forced answer [c:1].")
     res2 = make(router2, Recorder(), agent_max_steps=2).run()
     assert res2.answer == "Forced answer [c:1]." and res2.status == "done"
+
+
+def test_old_tool_results_are_compacted_but_the_newest_is_kept():
+    msgs = [{"role": "system", "content": "s"}] + [{"role": "tool", "tool_call_id": str(i), "content": f"<data>{'x' * 4000}</data>"} for i in range(4)]
+    L.compact_tool_messages(msgs, limit=9000)
+    sizes = [len(m["content"]) for m in msgs[1:]]
+    assert sizes[-1] > 4000 and sizes[0] < 700 and "shortened" in msgs[1]["content"]
+    assert sum(sizes) <= 9000 + 600 * 2

@@ -28,7 +28,7 @@ from app.services import ctgov, europepmc, ingestion, retrieval
 from app.services.labels import citation_label
 
 MAX_HITS = 8
-HIT_CHARS = 650
+HIT_CHARS = 550
 TABLE_CHARS = 1400
 PAGE_CHARS_TOTAL = 5500
 SECTION_NAMES = ("abstract", "introduction", "methods", "results", "discussion", "conclusion")

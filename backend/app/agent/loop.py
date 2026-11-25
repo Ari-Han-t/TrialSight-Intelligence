@@ -155,6 +155,7 @@ class AgentRun:
         tool_retry_done = False
         for step in range(1, s.agent_max_steps + 1):
             self.llm.check()
+            compact_tool_messages(messages)
             last = step == s.agent_max_steps or self.llm.over_budget()
             if last and step > 1:
                 messages.append({"role": "system", "content": FINAL_NUDGE})
@@ -327,6 +328,23 @@ class AgentRun:
                 self.emit("answer_delta", {"delta": piece})
             self.emit("citations", {"citations": old_citations})
             self.emit("verification", first)
+
+
+TOOL_CONTEXT_CHARS = 9000  # keep the prompt small: the free tiers cap tokens per minute and per request
+
+
+def compact_tool_messages(messages: list[dict], limit: int = TOOL_CONTEXT_CHARS) -> None:
+    """Shrink the oldest tool results (in place) once all of them exceed `limit` characters; the newest stay intact."""
+    tool_idx = [i for i, m in enumerate(messages) if m.get("role") == "tool"]
+    total = sum(len(messages[i]["content"]) for i in tool_idx)
+    for i in tool_idx[:-1]:
+        if total <= limit:
+            break
+        content = messages[i]["content"]
+        if len(content) > 600:
+            shrunk = content[:500].rstrip() + "\n[older tool result shortened; search again if you need the rest of its passages]"
+            total -= len(content) - len(shrunk)
+            messages[i]["content"] = shrunk
 
 
 def _safe_json(raw: str) -> dict:
