@@ -66,3 +66,60 @@ Latency is wall-clock per query from a laptop to a remote Neon database (network
 
 Memory (process RSS, MB): 87 before loading models, 266 after loading the embedding model and embedding one query. The local cross-encoder reranker needed ~2.2 GB RSS when it was measured earlier and is not part of this run; no rerank row was run (no VOYAGE_API_KEY or --no-voyage).
 <!-- /section:retrieval -->
+
+<!-- section:faithfulness -->
+## Answer faithfulness
+
+Run date: 2026-11-25
+
+### Setup
+
+- 15 answerable questions from `eval/gold.jsonl` (about three per paper) and 4 questions the corpus cannot answer (warfarin dosing, dapagliflozin, influenza vaccine, CBT for insomnia). Each question runs the full agent: tool loop on the `reasoning` role (Groq gpt-oss-120b, falling back to Gemini 2.5 Flash and OpenRouter on rate limits), then the citation verifier on the `fast` role and, when more than 30% of claims are unsupported, one corrective round.
+- 'Supported' is the verifier's judgement of each cited claim against the text of the chunk it cites. The verifier is a model (gpt-oss-20b), so these figures are model-judged, not human-labelled. 'Cites an expected page' is a separate, label-based check: the answer cites at least one chunk whose pages overlap the gold pages.
+- Models that served the final call of a question: groq:openai/gpt-oss-20b x4, groq:openai/gpt-oss-120b x7, gemini:gemini-2.5-flash-lite x2, openrouter:openrouter/free x6.
+
+### Results
+
+| Metric | Value |
+|---|---|
+| Answerable questions completed | 80% (12/15) |
+| Cited claims judged supported | 77% (10/13) |
+| Cited claims judged supported or partially supported | 85% (11/13) |
+| Cited claims judged unsupported | 15% (2/13) |
+| Answerable answers with at least one citation | 75% (9/12) |
+| Answerable answers citing an expected gold page | 67% (8/12) |
+| False refusals on answerable questions | 0% (0/12) |
+| Correct refusals on unanswerable questions | 75% (3/4) |
+| Unanswerable questions that produced a citation | 0% (0/4) |
+| Answers that needed a corrective round | 8% (1/12) |
+| Median latency per question | 9.9 s |
+| Median tokens per question (input + output, all calls) | 4757 |
+| Median agent steps / tool calls | 2 / 2 |
+| Time spent waiting out provider rate limits (total) | 0 s |
+
+Latency includes waiting for provider rate limits and the verifier, and runs from a laptop over the public internet. Cited claims checked: 13 (verifier returned no verdict for 1); uncited factual-looking sentences: 8.
+
+### Per question
+
+| Id | Status | Cites | Supported/partial/unsupported | Refused | Cites gold page | Latency (s) | Tokens | Model |
+|---|---|---|---|---|---|---|---|---|
+| ox01 | done | 1 | 0/1/0 | no | yes | 5 | 3466 | groq:openai/gpt-oss-20b |
+| ox03 | done | 0 | 0/0/0 | no | no | 4 | 4757 | groq:openai/gpt-oss-120b |
+| ox04 | done | 0 | 0/0/0 | no | no | 4 | 4644 | groq:openai/gpt-oss-120b |
+| vd02 | done | 1 | 2/0/0 | no | yes | 10 | 5632 | gemini:gemini-2.5-flash-lite |
+| vd03 | done | 1 | 1/0/0 | no | yes | 8 | 3003 | gemini:gemini-2.5-flash-lite |
+| vd04 | done | 0 | 0/0/0 | no | no | 3 | 4531 | groq:openai/gpt-oss-120b |
+| vd06 | done | 1 | 0/0/1 | no | yes | 33 | 23468 | openrouter:openrouter/free |
+| ma02 | failed | 0 | 0/0/0 | no | no | 3 | 973 | groq:openai/gpt-oss-120b |
+| ma04 | done | 1 | 1/0/1 | no | yes | 28 | 7508 | openrouter:openrouter/free |
+| ma07 | failed | 0 | 0/0/0 | no | no | 17 | 10861 | openrouter:openrouter/free |
+| gd02 | done | 2 | 2/0/0 | no | yes | 7 | 7988 | groq:openai/gpt-oss-20b |
+| gd04 | done | 1 | 1/0/0 | no | no | 25 | 23378 | groq:openai/gpt-oss-20b |
+| gd06 | failed | 0 | 0/0/0 | no | no | 3 | 956 | groq:openai/gpt-oss-120b |
+| st02 | done | 2 | 0/0/0 | no | yes | 48 | 2994 | openrouter:openrouter/free |
+| st03 | done | 2 | 3/0/0 | no | yes | 39 | 3496 | groq:openai/gpt-oss-20b |
+| u1 | done | 0 | 0/0/0 | yes | n/a | 3 | 2863 | groq:openai/gpt-oss-120b |
+| u2 | failed | 0 | 0/0/0 | no | n/a | 6 | 976 | groq:openai/gpt-oss-120b |
+| u3 | done | 0 | 0/0/0 | yes | n/a | 18 | 12209 | openrouter:openrouter/free |
+| u4 | done | 0 | 0/0/0 | yes | n/a | 29 | 22808 | openrouter:openrouter/free |
+<!-- /section:faithfulness -->

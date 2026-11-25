@@ -96,9 +96,14 @@ class LLMClient:
         self.token_budget = token_budget
         self.deadline = deadline
         self.reasoning_effort = reasoning_effort
+        self.models: dict[str, int] = {}  # 'role:provider:model' -> calls served
         self.last_model: str | None = None  # 'provider:model' that served the most recent call
 
     # ------------------------------------------------------------------ helpers
+    def _count(self, role: str, provider: str, model: str) -> None:
+        key = f"{role}:{provider}:{model}"
+        self.models[key] = self.models.get(key, 0) + 1
+
     def check(self) -> None:
         if self.cancel is not None and self.cancel.is_set():
             raise Cancelled()
@@ -149,6 +154,7 @@ class LLMClient:
                 continue
             self.meter.add(res.usage)
             self.last_model = f"{res.provider}:{res.model}"
+            self._count(role, res.provider, res.model)
             return res
 
     def stream(self, role: str, messages: list[dict], **kwargs: Any) -> Iterator[StreamChunk]:
@@ -157,18 +163,21 @@ class LLMClient:
         while True:
             self.check()
             started = False
-            got_usage, out_chars = False, 0
+            got_usage, out_chars, served = False, 0, None
             try:
                 for chunk in self.router.stream(role, messages, **kwargs):
                     started = True
                     out_chars += len(chunk.text) + sum(len(t.get("arguments") or "") for t in chunk.tool_calls)
                     if chunk.provider:
                         self.last_model = f"{chunk.provider}:{chunk.model}"
+                        served = (role, chunk.provider, chunk.model)
                     if chunk.usage:
                         got_usage = True
                         self.meter.add(chunk.usage)
                     self.check()
                     yield chunk
+                if served:
+                    self._count(*served)
                 if not got_usage:  # some providers (Gemini's compat endpoint) omit streamed usage: estimate at ~4 chars/token
                     self.meter.add({"input": len(json.dumps(messages, default=str)) // 4, "output": out_chars // 4})
                 return

@@ -226,3 +226,18 @@ def test_failed_citation_repair_keeps_the_original_answer(rig):
     router = FakeRouter([[tool_call("search_evidence", {"query": "x"})], text("The dose was 5 mg daily.")], chat_handler=lambda role, msgs: "still nothing")
     res = make(router, Recorder()).run()
     assert res.answer == "The dose was 5 mg daily." and res.citations == []
+
+
+def test_interrupted_stream_is_retried_and_empty_final_is_forced(rig):
+    from app.core.errors import UpstreamError
+
+    cut = UpstreamError("LLM stream from groq was interrupted", code="llm_stream_interrupted")
+    router = FakeRouter([[tool_call("search_evidence", {"query": "x"})], cut, text("Answer [c:1].")])
+    rec = Recorder()
+    res = make(router, rec).run()
+    assert res.answer == "Answer [c:1]." and any(d["reason"] == "stream_interrupted" for d in rec.of("answer_reset"))
+    # the model keeps asking for tools on the last step and returns no text: a forced final answer is requested
+    router2 = FakeRouter([[tool_call("search_evidence", {"query": "a"})], [tool_call("search_evidence", {"query": "b"}, "c2")]],
+                         chat_handler=lambda role, msgs: "Forced answer [c:1].")
+    res2 = make(router2, Recorder(), agent_max_steps=2).run()
+    assert res2.answer == "Forced answer [c:1]." and res2.status == "done"

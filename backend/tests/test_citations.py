@@ -58,3 +58,11 @@ def test_best_quote_prefers_the_overlapping_sentence_and_truncates():
     text = "Participants were recruited in two centres. The ED95 of oxytocin was 7.72 IU/h. Funding came from a grant."
     assert best_quote(text, "What was the ED95 of oxytocin?") == "The ED95 of oxytocin was 7.72 IU/h."
     assert best_quote("x " * 400, None, max_chars=50).endswith("...")
+
+
+def test_fullwidth_bracket_markers_are_accepted_and_normalised():
+    t = "ED95 was 7.72 IU/h\u3010c:13\u3011 and dose 5 mg\u3010c:4, c:9\u3011."
+    assert marker_ids(t) == [13, 4, 9]
+    clean, invalid = sanitize_markers(t, {13, 4})
+    assert clean == "ED95 was 7.72 IU/h[c:13] and dose 5 mg[c:4]." and invalid == [9]
+    assert [c.chunk_ids for c in split_claims(t)[0]] == [[13, 4, 9]]

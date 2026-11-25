@@ -16,8 +16,9 @@ from sqlalchemy.orm import Session
 from app.models.orm import Chunk, Document
 from app.services.labels import citation_label
 
-MARKER_RE = re.compile(r"\[c:\s*(\d+(?:\s*,\s*(?:c:\s*)?\d+)*)\s*\]")
-_TRAILING_MARKER_RE = re.compile(r"([.!?])\s*((?:\[c:[^\]]*\]\s*)+)")
+# gpt-oss models sometimes write the marker with full-width brackets (U+3010 / U+3011); accept both and normalise to [c:id]
+MARKER_RE = re.compile(r"[\[【]c:\s*(\d+(?:\s*,\s*(?:c:\s*)?\d+)*)\s*[\]】]")
+_TRAILING_MARKER_RE = re.compile(r"([.!?])\s*((?:[\[【]c:[^\]】]*[\]】]\s*)+)")
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\[(\"'*_])")
 REFUSAL_PHRASE = "Not found in the project's sources"
 

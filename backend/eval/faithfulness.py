@@ -48,7 +48,7 @@ def run_one(db, ctx, question: str) -> dict:
     return {
         "answer": res.answer, "status": res.status, "error": res.error, "citations": res.citations, "verification": res.verification,
         "latency_s": time.monotonic() - t0, "tokens": llm.meter.total, "steps": res.steps, "tool_calls": res.tool_calls,
-        "waited_s": sum(d["seconds"] for e, d in events if e == "wait"), "model": llm.last_model,
+        "waited_s": sum(d["seconds"] for e, d in events if e == "wait"), "model": llm.last_model, "models": dict(llm.models),
         "corrected": bool(res.verification and res.verification.get("corrected")),
         "tools": [d.get("name") for e, d in events if e == "tool_call"],
     }
@@ -103,7 +103,9 @@ def write_report(rows: list[dict]) -> None:
     corr_unans = [r for r in unans if r["status"] == "done" and is_refusal(r["answer"])]
     lat = [r["latency_s"] for r in rows if r["status"] == "done"]
     tok = [r["tokens"] for r in rows if r["status"] == "done"]
-    models = Counter(r["model"] for r in rows)
+    models: Counter = Counter()
+    for r in rows:
+        models.update(r["models"])
     lines = [
         "## Answer faithfulness",
         "",
@@ -118,7 +120,7 @@ def write_report(rows: list[dict]) -> None:
         "- 'Supported' is the verifier's judgement of each cited claim against the text of the chunk it cites. The verifier is a model "
         "(gpt-oss-20b), so these figures are model-judged, not human-labelled. 'Cites an expected page' is a separate, label-based check: "
         "the answer cites at least one chunk whose pages overlap the gold pages.",
-        f"- Models that served the final call of a question: {', '.join(f'{k} x{v}' for k, v in models.items())}.",
+        f"- Calls served per model (role:provider:model; a call falls through to the next provider when the first is rate limited): {', '.join(f'{k} x{v}' for k, v in sorted(models.items()))}.",
         "",
         "### Results",
         "",
@@ -144,14 +146,14 @@ def write_report(rows: list[dict]) -> None:
         "",
         "### Per question",
         "",
-        "| Id | Status | Cites | Supported/partial/unsupported | Refused | Cites gold page | Latency (s) | Tokens | Model |",
+        "| Id | Status | Cites | Supported/partial/unsupported | Refused | Cites gold page | Latency (s) | Tokens | Reasoning calls served by |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
     for r in rows:
         v = r["verification"] or {}
         lines.append(f"| {r['id']} | {r['status']} | {len(r['citations'])} | {v.get('supported', 0)}/{v.get('partial', 0)}/{v.get('unsupported', 0)} | "
                      f"{'yes' if is_refusal(r['answer']) else 'no'} | {'yes' if r['cites_expected'] else ('n/a' if not r['answerable'] else 'no')} | "
-                     f"{r['latency_s']:.0f} | {r['tokens']} | {r['model']} |")
+                     f"{r['latency_s']:.0f} | {r['tokens']} | {', '.join(k.split(':', 1)[1] + ' x' + str(v) for k, v in r['models'].items() if k.startswith('reasoning:'))} |")
     write_section("faithfulness", "\n".join(lines))
     print("wrote faithfulness section")
 

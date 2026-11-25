@@ -87,6 +87,19 @@ class AgentRun:
 
         Text is held back in the first step, because the model may use it as a plan before a tool call;
         in later steps it streams live and is retracted (answer_reset) if a tool call follows."""
+        for attempt in range(3):
+            try:
+                return self._stream_once(messages, use_tools, first_step)
+            except UpstreamError as exc:
+                # a provider cut the stream (typically a rate limit hit mid-answer): start the step again; the router
+                # has put that provider on cool-down, so the retry goes to the next one in the chain
+                if exc.code != "llm_stream_interrupted" or attempt == 2:
+                    raise
+                self.emit("answer_reset", {"reason": "stream_interrupted"})
+                self.emit("notice", {"message": "The model provider interrupted the answer; retrying"})
+        raise AssertionError("unreachable")
+
+    def _stream_once(self, messages: list[dict], use_tools: bool, first_step: bool) -> tuple[str, list[dict], bool]:
         kwargs: dict[str, Any] = {"max_tokens": 1800}
         if use_tools:
             kwargs.update(tools=T.TOOL_SCHEMAS, tool_choice="auto")
@@ -189,6 +202,12 @@ class AgentRun:
             break
         else:
             answer = ""
+        if not answer and self.ctx.seen:
+            # the loop ended without text (e.g. the model kept asking for tools): force a final answer from what was retrieved
+            msgs = [*messages, {"role": "system", "content": FINAL_NUDGE}]
+            answer = self.llm.chat("reasoning", msgs, max_tokens=1500).text.strip()
+            for piece in _pieces(answer):
+                self.emit("answer_delta", {"delta": piece})
         self.result.answer = answer
         if not answer:
             raise UpstreamError("The model returned no answer", code="empty_answer")

@@ -31,6 +31,7 @@ from eval.common import GOLD_PATH, PARAPHRASE_PATH, documents_by_key, get_or_cre
 
 CUTOFF = 10
 N_CAND = 30
+VOYAGE_CANDIDATES = 15  # 30 passages exceed Voyage's free-tier 10K tokens/minute
 SETS = {"original": GOLD_PATH, "paraphrase": PARAPHRASE_PATH}
 _TOKEN = re.compile(r"[a-z0-9]+")
 _STOP = set("a an the of in on to and or for with was were is are be been by as at from that this which what how many much did do does".split())
@@ -197,8 +198,8 @@ def main() -> None:
             for key, name, desc in FUSION_ROWS:
                 get(key, name, desc).add(rk(fused[key]), t_dense + t_lex, q.id)
             if reranker is not None:
-                pool = fused["rrf"][: s.rerank_candidates]
-                time.sleep(21)  # Voyage's free tier allows 3 requests per minute; pacing keeps the measured latency free of retry waits
+                pool = fused["rrf"][:VOYAGE_CANDIDATES]
+                time.sleep(25)  # Voyage's free tier allows 3 requests/minute and 10K tokens/minute; pacing keeps the measured latency free of retry waits
                 t0 = time.perf_counter()
                 sc = reranker.scores(q.question, [rerank_text[i] for i in pool])
                 ms = (time.perf_counter() - t0) * 1000
@@ -240,7 +241,7 @@ def write_report(all_results, sets, docs, rows, types, rss_before, rss_embed, us
         f"{s.chunk_overlap_words}-word overlap, contextual header prepended before embedding.",
         "- Hybrid = pgvector cosine (HNSW) + Postgres full-text scored with Okapi BM25 computed in SQL, 30 candidates per ranker, fused with Reciprocal Rank "
         "Fusion (k=60) unless a row says otherwise. Fusion variants are computed from the same two candidate lists, so their latency is dense + BM25 query time. "
-        f"The rerank row reranks the top {s.rerank_candidates} fused candidates.",
+        f"The rerank row reranks the top {VOYAGE_CANDIDATES} fused candidates (30 passages exceed Voyage's free-tier limit of 10K tokens/minute; the free tier also allows 3 requests/minute, so those queries were paced at one per ~25 s).",
         "",
     ]
     for set_name in ("original", "paraphrase"):
