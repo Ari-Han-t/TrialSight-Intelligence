@@ -80,52 +80,52 @@ Run date: 2026-11-25
 
 - 15 answerable questions from `eval/gold.jsonl` (about three per paper) and 4 questions the corpus cannot answer (warfarin dosing, dapagliflozin, influenza vaccine, CBT for insomnia). Each question runs the full agent: tool loop on the `reasoning` role (Groq gpt-oss-120b, falling back to Gemini 2.5 Flash and OpenRouter on rate limits), then the citation verifier on the `fast` role and, when more than 30% of claims are unsupported, one corrective round.
 - 'Supported' is the verifier's judgement of each cited claim against the text of the chunk it cites. The verifier is a model (gpt-oss-20b), so these figures are model-judged, not human-labelled. 'Cites an expected page' is a separate, label-based check: the answer cites at least one chunk whose pages overlap the gold pages.
-- Calls served per model (role:provider:model; a call falls through to the next provider when the first is rate limited): fast:gemini:gemini-2.5-flash-lite x2, fast:groq:openai/gpt-oss-20b x9, fast:openrouter:openrouter/free x2, reasoning:gemini:gemini-2.5-flash x2, reasoning:groq:openai/gpt-oss-120b x33, reasoning:openrouter:openrouter/free x10.
+- Calls served per model (role:provider:model; a call falls through to the next provider when the first is rate limited): fast:groq:openai/gpt-oss-20b x7, reasoning:groq:openai/gpt-oss-120b x5, reasoning:groq:openai/gpt-oss-20b x26.
 
 ### Results
 
 | Metric | Value |
 |---|---|
-| Answerable questions completed | 87% (13/15) |
-| Cited claims judged supported | 70% (14/20) |
-| Cited claims judged supported or partially supported | 85% (17/20) |
-| Cited claims judged unsupported | 15% (3/20) |
-| Answerable answers with at least one citation | 100% (13/13) |
-| Answerable answers citing an expected gold page | 85% (11/13) |
-| False refusals on answerable questions | 0% (0/13) |
-| Correct refusals on unanswerable questions | 25% (1/4) |
+| Answerable questions completed | 47% (7/15) |
+| Cited claims judged supported | 50% (4/8) |
+| Cited claims judged supported or partially supported | 62% (5/8) |
+| Cited claims judged unsupported | 38% (3/8) |
+| Answerable answers with at least one citation | 100% (7/7) |
+| Answerable answers citing an expected gold page | 100% (7/7) |
+| False refusals on answerable questions | 0% (0/7) |
+| Correct refusals on unanswerable questions | 0% (0/4) |
 | Unanswerable questions that produced a citation | 0% (0/4) |
-| Answers that needed a corrective round | 0% (0/13) |
-| Median latency per question | 12.9 s |
-| Median tokens per question (input + output, all calls) | 3704 |
+| Answers that needed a corrective round | 0% (0/7) |
+| Median latency per question | 55.3 s |
+| Median tokens per question (input + output, all calls) | 3517 |
 | Median agent steps / tool calls | 2 / 1 |
-| Time spent waiting out provider rate limits (total) | 983 s |
+| Time spent waiting out provider rate limits (total) | 2405 s |
 
-Latency includes waiting for provider rate limits and the verifier, and runs from a laptop over the public internet. Cited claims checked: 20 (verifier returned no verdict for 0); uncited factual-looking sentences: 1.
+Latency includes waiting for provider rate limits and the verifier, and runs from a laptop over the public internet. Cited claims checked: 8 (verifier returned no verdict for 0); uncited factual-looking sentences: 3.
 
 ### Per question
 
 | Id | Status | Cites | Supported/partial/unsupported | Refused | Cites gold page | Latency (s) | Tokens | Reasoning calls served by |
 |---|---|---|---|---|---|---|---|---|
-| ox01 | done | 1 | 1/0/0 | no | yes | 8 | 3477 | groq:openai/gpt-oss-120b x2 |
-| ox03 | done | 2 | 0/1/1 | no | yes | 9 | 7387 | groq:openai/gpt-oss-120b x4 |
-| ox04 | done | 1 | 0/1/0 | no | yes | 4 | 3779 | groq:openai/gpt-oss-120b x2 |
-| vd02 | done | 1 | 1/0/0 | no | yes | 17 | 3063 | openrouter:openrouter/free x2 |
-| vd03 | done | 1 | 1/0/0 | no | yes | 4 | 3628 | groq:openai/gpt-oss-120b x2 |
-| vd04 | done | 1 | 1/0/0 | no | yes | 6 | 3445 | groq:openai/gpt-oss-120b x2 |
-| vd06 | done | 1 | 0/0/1 | no | yes | 53 | 12046 | groq:openai/gpt-oss-120b x1, openrouter:openrouter/free x4 |
-| ma02 | done | 1 | 3/0/0 | no | no | 42 | 9563 | openrouter:openrouter/free x4 |
-| ma04 | done | 1 | 1/0/0 | no | yes | 33 | 10267 | gemini:gemini-2.5-flash x1, groq:openai/gpt-oss-120b x3 |
-| ma07 | done | 1 | 2/1/1 | no | no | 97 | 3223 | groq:openai/gpt-oss-120b x1, gemini:gemini-2.5-flash x1 |
-| gd02 | done | 1 | 1/0/0 | no | yes | 143 | 9645 | groq:openai/gpt-oss-120b x4 |
-| gd04 | failed | 0 | 0/0/0 | no | no | 181 | 2985 | groq:openai/gpt-oss-120b x2 |
-| gd06 | done | 1 | 1/0/0 | no | yes | 7 | 3433 | groq:openai/gpt-oss-120b x2 |
-| st02 | failed | 0 | 0/0/0 | no | no | 125 | 968 | groq:openai/gpt-oss-120b x1 |
-| st03 | done | 2 | 2/0/0 | no | yes | 62 | 3906 | groq:openai/gpt-oss-120b x2 |
-| u1 | done | 0 | 0/0/0 | yes | n/a | 5 | 2861 | groq:openai/gpt-oss-120b x2 |
-| u2 | failed | 0 | 0/0/0 | no | n/a | 181 | 983 | groq:openai/gpt-oss-120b x1 |
-| u3 | failed | 0 | 0/0/0 | no | n/a | 130 | 963 | groq:openai/gpt-oss-120b x1 |
-| u4 | failed | 0 | 0/0/0 | no | n/a | 180 | 961 | groq:openai/gpt-oss-120b x1 |
+| ox01 | done | 1 | 1/0/0 | no | yes | 6 | 3305 | groq:openai/gpt-oss-20b x2 |
+| ox03 | done | 2 | 0/0/2 | no | yes | 70 | 6279 | groq:openai/gpt-oss-20b x3 |
+| ox04 | done | 1 | 0/1/0 | no | yes | 60 | 5093 | groq:openai/gpt-oss-20b x3 |
+| vd02 | done | 1 | 1/0/0 | no | yes | 4 | 3376 | groq:openai/gpt-oss-20b x2 |
+| vd03 | done | 1 | 1/0/0 | no | yes | 125 | 3517 | groq:openai/gpt-oss-120b x1, groq:openai/gpt-oss-20b x1 |
+| vd04 | done | 1 | 1/0/0 | no | yes | 3 | 3289 | groq:openai/gpt-oss-20b x2 |
+| vd06 | done | 1 | 0/0/1 | no | yes | 55 | 14860 | groq:openai/gpt-oss-20b x7 |
+| ma02 | failed | 0 | 0/0/0 | no | no | 181 | 960 | groq:openai/gpt-oss-20b x1 |
+| ma04 | failed | 0 | 0/0/0 | no | no | 181 | 960 | groq:openai/gpt-oss-120b x1 |
+| ma07 | failed | 0 | 0/0/0 | no | no | 181 | 968 | groq:openai/gpt-oss-20b x1 |
+| gd02 | failed | 0 | 0/0/0 | no | no | 181 | 953 | groq:openai/gpt-oss-20b x1 |
+| gd04 | failed | 0 | 0/0/0 | no | no | 180 | 962 | groq:openai/gpt-oss-120b x1 |
+| gd06 | failed | 0 | 0/0/0 | no | no | 180 | 940 | groq:openai/gpt-oss-20b x1 |
+| st02 | failed | 0 | 0/0/0 | no | no | 180 | 970 | groq:openai/gpt-oss-120b x1 |
+| st03 | failed | 0 | 0/0/0 | no | no | 180 | 0 |  |
+| u1 | failed | 0 | 0/0/0 | no | n/a | 180 | 951 | groq:openai/gpt-oss-20b x1 |
+| u2 | failed | 0 | 0/0/0 | no | n/a | 181 | 0 |  |
+| u3 | failed | 0 | 0/0/0 | no | n/a | 181 | 947 | groq:openai/gpt-oss-20b x1 |
+| u4 | failed | 0 | 0/0/0 | no | n/a | 180 | 964 | groq:openai/gpt-oss-120b x1 |
 <!-- /section:faithfulness -->
 
 <!-- section:extraction -->
@@ -179,3 +179,26 @@ Run date: 2026-11-25
 - [reasoning] PMC9455881 primary_result: got `88 of 599 (14.7%) infants` (extracted); label ['0.96', '0.66', '1.40']
 - [reasoning] PMC9255731 primary_result: got `odds ratio, 1.66; 95% confidence interval (CI), 1.31 to 2.11; P = 0.007` (extracted); label ['82.0', '73.3', '1.77']
 <!-- /section:extraction -->
+
+## Reading these numbers honestly
+
+**Retrieval**
+- Small benchmarks: 30 original and 20 paraphrase questions over 5 papers (174 chunks). One question is 3.3 / 5 points of recall, so differences of one or two questions are noise.
+- The original questions share vocabulary with the papers, which favours lexical methods (BM25 is 30/30 at recall@5 there). On the paraphrase set the picture reverses: BM25 falls to 11/20 and dense-only retrieval is best at recall@5 (19/20). Hybrid RRF sits in between (16/20) because the lexical arm adds noise when the question uses different words. The two sets were written by the same person who knew the answer pages; the paraphrases were not tuned against any retrieval method.
+- Weighted RRF and rank-normalised fusion did not help consistently: BM25-heavy weights help the original set slightly and hurt the paraphrase set, dense-heavy weights do the opposite, and every difference is within one to three questions. The default stays plain RRF (k=60). No fusion weight is tuned to these 50 questions.
+- Voyage `rerank-2.5` over the top 15 fused candidates raises MRR@10 clearly on both sets (original 0.72 -> 0.81, paraphrase 0.47 -> 0.82) and fixes ranking on paraphrased questions, but recall@5 gains are small (+1 and +2 questions). The latency column for that row is dominated by retry waits on Voyage's free tier (3 requests/minute, 10K tokens/minute: the first calls took 0.7 to 1.5 s, later ones waited for the rate limit), so it is not a measure of the API. Because of those limits reranking stays off by default (`RERANK_ENABLED=false`); `RERANK_BACKEND=auto` uses Voyage when `VOYAGE_API_KEY` is set and a request asks for `rerank: true`. With a paid Voyage account it is a cheap way to improve ranking. The local cross-encoder (2.2 GB RSS) was not re-run.
+- Voyage candidates were limited to 15 because 30 passages exceed the free tier's token limit; the earlier local cross-encoder run used 30.
+
+**Faithfulness**
+- Model-judged: the verifier (gpt-oss-20b, falling back to Gemini Flash-Lite / OpenRouter) decides what counts as supported; it was not checked against human labels. Treat the supported share as an upper bound on correctness. 'Cites an expected page' is label-based and independent of the verifier.
+- 15 answerable and 4 unanswerable questions is a small sample; one question is 5 to 7 points.
+- The run depends on free-tier providers: Groq allows 8,000 tokens/minute on gpt-oss-120b, Gemini 2.5 Flash's free quota was exhausted during the evaluation day, and OpenRouter's free router picks whichever free model is available. Latency therefore includes waiting out rate limits and varies between runs; token counts for streamed Gemini calls are estimates (about 4 characters per token) because its compatibility endpoint does not report streamed usage.
+- Two complete runs exist, and they differ mostly because of provider quotas, not because of the code. Run A (healthy quotas, after fixing full-width citation brackets `【c:id】` that gpt-oss writes, interrupted-stream retries and empty-final-step recovery): 13/15 answerable questions completed, 100% of the answers cited, 85% cited an expected gold page, 70% of 20 cited claims judged supported (85% supported or partial), 0 false refusals, 1 of 4 unanswerable questions refused correctly and the other 3 timed out while waiting for rate limits, median 12.9 s and about 3,700 tokens per question. Run B (the table above, run later the same day after the quotas were used up by repeated evaluation: Groq answered 429 with Retry-After of 5 to 10 minutes, Gemini 2.5 Flash's daily quota and OpenRouter's 50-requests/day free cap were exhausted): only 7/15 answerable questions completed within the 180 s limit and 0/4 unanswerable ones finished, with 2,405 s spent waiting. Run B's per-answer quality is consistent with run A (all completed answers cited, all cited a gold page) but its completion rate and unsupported-claim share (3 of 8) are not a reliable estimate; the sample of checked claims is tiny.
+- Treat the completion rate as a statement about free-tier capacity: the agent needs roughly 3,000 to 5,000 tokens per question on Groq's 8,000 tokens/minute limit, so a burst of questions is rate limited. A paid tier on any one provider removes this.
+- After the evaluation, routing was changed (big roles OpenRouter first, small roles Groq first, a per-model circuit breaker, a one-hour breaker for OpenRouter's daily cap). The final check on one question found every provider rate limited at that moment, so the new routing could be confirmed to fall through cleanly (each 429 recorded, breakers opened) but not to complete an answer; the configured OpenRouter model (`nvidia/nemotron-3-ultra-550b-a55b:free`, which lists tool support in OpenRouter's model list) could not be tested with a real tool call because of the daily cap.
+
+**Extraction**
+- 5 papers x 3 fields per role. The labels are strict: the primary-outcome label for the oxytocin paper requires the words ED95 and uterine tone, the Kenyan malaria paper's primary-result label expects the two incidence-rate ratios rather than the overall incidence, and so on. Several 'wrong' cells are partly right (see the list); several are plainly wrong (a different analysis' numbers, or `not_reported` for a number that is in the paper).
+- The numeric grounding check flagged none of the wrong cells, because the numbers they contain do appear in the cited passages (a different analysis, subgroup or outcome). The `needs_review` flag therefore does not replace reading the cited passage; that is why every cell carries its citation and quote.
+- Two runs of the `fast` role on the same inputs gave different cells (providers behind the fallback chain differ and temperature 0 is not deterministic across them); the table reports the last run. An experiment that added the abstract passage to each field group's context did not improve the score (7/15 and 8/15 before and after, within run-to-run variation) and was reverted.
+- N randomised is read as participants (the cluster trials randomised hospitals; the label is the number of patients or women).
