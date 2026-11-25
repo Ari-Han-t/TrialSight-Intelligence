@@ -114,3 +114,11 @@ def test_rob_domains_need_a_verbatim_quote():
 def test_quote_matching_is_case_and_punctuation_insensitive():
     assert quote_in_text("a total of 1240 PATIENTS were randomised", TEXTS[10])
     assert not quote_in_text("too short", TEXTS[10])
+
+
+def test_raw_group_merges_a_list_of_cells_into_one():
+    g = RawGroup.model_validate({"fields": {"secondary_results": [
+        {"value": "A 5%", "chunks": ["41"], "confidence": "high"}, {"value": "B 7%", "chunks": [42], "confidence": "medium"}],
+        "primary_effect": None}})
+    c = g.fields["secondary_results"]
+    assert c.value == "A 5%; B 7%" and c.chunks == [41, 42] and c.confidence == "medium" and c.reported

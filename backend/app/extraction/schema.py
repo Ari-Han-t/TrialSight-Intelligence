@@ -149,6 +149,26 @@ class RawGroup(BaseModel):
     model_config = ConfigDict(extra="ignore")
     fields: dict[str, RawCell] = Field(default_factory=dict)
 
+    @field_validator("fields", mode="before")
+    @classmethod
+    def _merge_lists(cls, v: Any) -> Any:
+        """Models sometimes answer a multi-valued field with a list of cell objects: merge them into one cell."""
+        if not isinstance(v, dict):
+            return v
+        out = {}
+        for key, cell in v.items():
+            if cell is None:
+                cell = {"value": None, "reported": False}
+            elif isinstance(cell, list):
+                items = [c for c in cell if isinstance(c, dict)]
+                values = [str(c["value"]) for c in items if c.get("value") not in (None, "")]
+                chunks = [x for c in items for x in (c.get("chunks") if isinstance(c.get("chunks"), list) else [c.get("chunks")]) if x is not None]
+                confs = [str(c.get("confidence", "medium")).lower() for c in items]
+                conf = "low" if "low" in confs else ("medium" if "medium" in confs or not confs else "high")
+                cell = {"value": "; ".join(values) or None, "chunks": chunks, "confidence": conf, "reported": bool(values)}
+            out[key] = cell
+        return out
+
 
 class Cell(BaseModel):
     value: Any = None
