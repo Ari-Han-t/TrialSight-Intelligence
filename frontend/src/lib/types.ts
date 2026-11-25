@@ -327,3 +327,28 @@ export interface ReportRec {
   created_at: string;
   meta: Record<string, unknown>;
 }
+
+export interface ApiKeyRec {
+  id: string;
+  name: string;
+  prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+export interface ApiKeyCreated extends ApiKeyRec {
+  /** the full key; returned once, at creation */
+  key: string;
+}
+export interface ConnectedApp {
+  client_id: string;
+  client_name: string;
+  created_at: string | null;
+  last_used_at: string | null;
+}
+export interface ConsentInfo {
+  client_name: string;
+  redirect_host: string;
+  scope: string;
+  scope_description: string;
+  email: string;
+}

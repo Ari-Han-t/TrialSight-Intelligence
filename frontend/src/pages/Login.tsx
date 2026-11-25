@@ -1,20 +1,22 @@
 import { useState, type FormEvent } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useLocation } from "react-router";
 import { DraftNote } from "../components/Layout";
 import { Wordmark } from "../components/Logo";
 import { Button, Card, Field, Input } from "../components/ui";
 import { useAuth } from "../hooks/auth";
 import { ApiError } from "../lib/api";
+import { safeNext } from "../lib/nav";
 
 export function Login() {
   const { me, login, signup } = useAuth();
+  const location = useLocation();
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (me) return <Navigate to="/" replace />;
+  if (me) return <Navigate to={safeNext(location.state)} replace />;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

@@ -4,6 +4,10 @@ import type {
   Cell,
   Citation,
   CellEditRec,
+  ApiKeyCreated,
+  ApiKeyRec,
+  ConnectedApp,
+  ConsentInfo,
   ConversationRec,
   DocumentPage,
   DocumentRec,
@@ -109,6 +113,22 @@ export const auth = {
   signup: (email: string, password: string) => json<{ access_token: string }>("/auth/signup", body("POST", { email, password })),
   login: (email: string, password: string) => json<{ access_token: string }>("/auth/login", body("POST", { email, password })),
   me: () => json<Me>("/auth/me"),
+};
+
+// ---- Claude integration (MCP)
+/** The MCP endpoint as clients outside the browser reach it. In development BASE is the relative proxy path. */
+export function mcpUrl(): string {
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  return new URL(`${BASE}/mcp`, origin || "http://localhost").toString();
+}
+export const claude = {
+  apiKeys: () => json<ApiKeyRec[]>("/api-keys"),
+  createApiKey: (name: string) => json<ApiKeyCreated>("/api-keys", body("POST", { name })),
+  revokeApiKey: (id: string) => json<void>(`/api-keys/${enc(id)}`, { method: "DELETE" }),
+  connectedApps: () => json<ConnectedApp[]>("/connected-apps"),
+  disconnectApp: (clientId: string) => json<void>(`/connected-apps/${enc(clientId)}`, { method: "DELETE" }),
+  consentInfo: (req: string) => json<ConsentInfo>(`/oauth/consent/info?req=${enc(req)}`),
+  consentDecide: (req: string, decision: "allow" | "deny") => json<{ redirect_url: string }>("/oauth/consent/decision", body("POST", { req, decision })),
 };
 
 // ---- projects

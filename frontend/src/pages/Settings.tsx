@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ApiKeys, ConnectedApps, ConnectToClaude } from "../components/ClaudeSettings";
 import { Button, Card, Field, Input, Notice, PageHeader } from "../components/ui";
 import { useAuth } from "../hooks/auth";
 import { useProjects } from "../hooks/project";
@@ -88,10 +89,9 @@ export function Settings() {
           </Card>
         )}
 
-        <Card className="p-5">
-          <h2 className="text-lg">Connected apps and API keys</h2>
-          <p className="mt-1 text-sm text-muted">Not available yet. This section arrives with the Claude connector.</p>
-        </Card>
+        <ConnectToClaude />
+        <ApiKeys />
+        <ConnectedApps />
       </div>
     </>
   );
