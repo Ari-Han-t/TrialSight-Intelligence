@@ -189,3 +189,24 @@ def test_rate_limit_blocks_only_the_limited_model_of_a_provider():
     assert r.cooldown_seconds("reasoning") == 0.0
     clock[0] = 31.0
     assert [m for _, m in r._available("reasoning")] == ["m1", "m2"]
+
+
+def test_default_routing_big_roles_start_on_openrouter_and_small_roles_on_groq():
+    s = Settings(_env_file=None, openrouter_reasoning_model="vendor/big:free")
+    r = LLMRouter(s, backends={"groq": FakeBackend("groq"), "gemini": FakeBackend("gemini"), "openrouter": FakeBackend("openrouter")})
+    reasoning = r.chains["reasoning"]
+    assert reasoning[0] == ("openrouter", "vendor/big:free") and reasoning[1] == ("groq", "openai/gpt-oss-120b") and reasoning[2][0] == "gemini"
+    assert reasoning[-1] == ("openrouter", "openrouter/free")
+    fast = r.chains["fast"]
+    assert fast[0] == ("groq", "openai/gpt-oss-20b") and fast[-1] == ("openrouter", "openrouter/free") and [p for p, _ in fast][2] == "gemini"
+    assert Settings(_env_file=None, llm_reasoning_chain="groq:x").reasoning_chain == "groq:x"
+
+
+def test_daily_cap_429_opens_a_long_breaker_and_falls_back_cleanly():
+    clock = [0.0]
+    ob = FakeBackend("openrouter", failures=[ProviderCallError("HTTP 429", status_code=429, retry_after=3600.0)])
+    gq = FakeBackend("groq", text="from groq")
+    s = Settings(_env_file=None, openrouter_reasoning_model="vendor/big:free")
+    r = LLMRouter(s, backends={"openrouter": ob, "groq": gq}, clock=lambda: clock[0])
+    assert r.chat("reasoning", []).text == "from groq"
+    assert r.chat("reasoning", []).text == "from groq" and ob.calls == 1  # not tried again while the cap is in effect

@@ -125,6 +125,12 @@ class OpenAICompatBackend:
                 ra = float(raw) if raw else None
             except (ValueError, AttributeError):
                 ra = None
+            if exc.status_code == 429 and ra is None:
+                try:
+                    if "per-day" in exc.response.text:  # e.g. OpenRouter's free-models-per-day cap: no point retrying within the hour
+                        ra = 3600.0
+                except Exception:
+                    pass
             return ProviderCallError(f"HTTP {exc.status_code}", status_code=exc.status_code, retry_after=ra)
         if isinstance(exc, openai.APIConnectionError):
             return ProviderCallError("connection error")
@@ -232,7 +238,7 @@ class LLMRouter:
         self._backends: dict[str, Backend] = dict(backends) if backends is not None else {}
         self._injected = backends is not None
         self.chains: dict[str, list[tuple[str, str]]] = {
-            "reasoning": parse_chain(self.settings.llm_reasoning_chain),
+            "reasoning": parse_chain(self.settings.reasoning_chain),
             "fast": parse_chain(self.settings.llm_fast_chain),
             "vision": parse_chain(self.settings.llm_vision_chain),
             "speech": parse_chain(self.settings.llm_speech_chain),

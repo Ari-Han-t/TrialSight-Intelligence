@@ -36,10 +36,15 @@ class Settings(BaseSettings):
     voyage_api_key: str | None = None
 
     # Ordered fallbacks per role, as comma-separated "provider:model" entries.
-    llm_reasoning_chain: str = (
-        "groq:openai/gpt-oss-120b,gemini:gemini-2.5-flash,groq:openai/gpt-oss-20b,openrouter:openrouter/free"
+    # Routing: small/high-volume roles (claim verification, extraction field groups, query rewrite) go to Groq first, which has
+    # generous limits; big roles (the agent's tool-calling loop, answer synthesis, risk-of-bias judgements, reports) go to the
+    # best free OpenRouter model first (tight daily cap, ~50 requests/day without credits) and fall back to Groq gpt-oss-120b,
+    # then Gemini. An empty llm_reasoning_chain means the default built from OPENROUTER_REASONING_MODEL.
+    openrouter_reasoning_model: str = "nvidia/nemotron-3-ultra-550b-a55b:free"  # a free model that lists tool support in /api/v1/models
+    llm_reasoning_chain: str = ""
+    llm_fast_chain: str = (
+        "groq:openai/gpt-oss-20b,groq:openai/gpt-oss-120b,gemini:gemini-2.5-flash-lite,openrouter:openrouter/free"
     )
-    llm_fast_chain: str = "groq:openai/gpt-oss-20b,gemini:gemini-2.5-flash-lite,openrouter:openrouter/free"
     llm_vision_chain: str = "gemini:gemini-2.5-flash,groq:qwen/qwen3.8-27b,openrouter:openrouter/free"
     llm_speech_chain: str = "groq:whisper-large-v3-turbo"
     llm_timeout_seconds: float = 60.0
@@ -98,6 +103,13 @@ class Settings(BaseSettings):
     rl_auth_per_minute: int = 10  # per client IP
 
     frontend_origins: str = "http://localhost:3000,http://localhost:5173"
+
+    @property
+    def reasoning_chain(self) -> str:
+        return self.llm_reasoning_chain or (
+            f"openrouter:{self.openrouter_reasoning_model},groq:openai/gpt-oss-120b,gemini:gemini-2.5-flash,"
+            "groq:openai/gpt-oss-20b,openrouter:openrouter/free"
+        )
 
     @property
     def cors_origins(self) -> list[str]:

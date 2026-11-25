@@ -162,6 +162,7 @@ class AgentRun:
             res.steps = step
             try:
                 text, calls, streamed = self._call_step(messages, use_tools=not last, first_step=step == 1)
+                log.info("agent step served", extra={"step": step, "model": self.llm.last_model, "tool_calls": len(calls)})
             except UpstreamError as exc:
                 # the provider can reject a malformed tool call (HTTP 400): retry once, then answer without tools
                 if exc.code == "llm_unavailable" and not tool_retry_done and not last:
@@ -186,7 +187,8 @@ class AgentRun:
                     for i, c in enumerate(calls[:MAX_TOOL_CALLS_PER_STEP])]})
                 for i, c in enumerate(calls[:MAX_TOOL_CALLS_PER_STEP]):
                     call_id = c["id"] or f"call_{step}_{i}"
-                    self.emit("tool_call", {"id": call_id, "step": step, "name": c["name"], "arguments": _safe_json(c["arguments"])})
+                    self.emit("tool_call", {"id": call_id, "step": step, "name": c["name"], "arguments": _safe_json(c["arguments"]),
+                                        "model": self.llm.last_model})
                     t0 = time.monotonic()
                     out = T.run_tool(self.ctx, c["name"], c["arguments"])
                     res.tool_calls += 1
