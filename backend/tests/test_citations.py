@@ -66,3 +66,9 @@ def test_fullwidth_bracket_markers_are_accepted_and_normalised():
     clean, invalid = sanitize_markers(t, {13, 4})
     assert clean == "ED95 was 7.72 IU/h[c:13] and dose 5 mg[c:4]." and invalid == [9]
     assert [c.chunk_ids for c in split_claims(t)[0]] == [[13, 4, 9]]
+
+
+def test_markers_tolerate_spaces_inside_brackets():
+    from app.agent.citations import marker_ids
+
+    assert marker_ids("a [ c:176 ] b [c:187] c [ c: 5, c:6 ]") == [176, 187, 5, 6]
