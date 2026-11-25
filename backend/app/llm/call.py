@@ -157,15 +157,20 @@ class LLMClient:
         while True:
             self.check()
             started = False
+            got_usage, out_chars = False, 0
             try:
                 for chunk in self.router.stream(role, messages, **kwargs):
                     started = True
+                    out_chars += len(chunk.text) + sum(len(t.get("arguments") or "") for t in chunk.tool_calls)
                     if chunk.provider:
                         self.last_model = f"{chunk.provider}:{chunk.model}"
                     if chunk.usage:
+                        got_usage = True
                         self.meter.add(chunk.usage)
                     self.check()
                     yield chunk
+                if not got_usage:  # some providers (Gemini's compat endpoint) omit streamed usage: estimate at ~4 chars/token
+                    self.meter.add({"input": len(json.dumps(messages, default=str)) // 4, "output": out_chars // 4})
                 return
             except UpstreamError as exc:
                 if started or not self._should_wait(exc, role, attempt):

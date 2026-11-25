@@ -106,7 +106,8 @@ def best_quote(chunk_text: str, claim: str | None, max_chars: int = 300) -> str:
 
 
 def resolve_citations(
-    db: Session, user_id: uuid.UUID, chunk_ids: list[int], claims: list[Claim] | None = None, display_start: int = 1
+    db: Session, user_id: uuid.UUID, chunk_ids: list[int], claims: list[Claim] | None = None, display_start: int = 1,
+    keep_text: bool = False,
 ) -> list[dict]:
     """Chunk ids -> citation objects (ordered as given). `quote` is the sentence best supporting the first claim citing the chunk."""
     if not chunk_ids:
@@ -140,5 +141,6 @@ def resolve_citations(
             "chunk_type": c.chunk_type,
             "label": citation_label(title, c.section, c.page_start, c.page_end, pag),
             "quote": best_quote(c.text, claim_for.get(cid)),
+            **({"_text": c.text} if keep_text else {}),
         })
     return out

@@ -37,12 +37,13 @@ class Settings(BaseSettings):
 
     # Ordered fallbacks per role, as comma-separated "provider:model" entries.
     llm_reasoning_chain: str = (
-        "groq:openai/gpt-oss-120b,gemini:gemini-2.5-flash,openrouter:google/gemma-4-31b-it:free"
+        "groq:openai/gpt-oss-120b,gemini:gemini-2.5-flash,openrouter:openrouter/free"
     )
-    llm_fast_chain: str = "groq:openai/gpt-oss-20b,gemini:gemini-2.5-flash-lite"
-    llm_vision_chain: str = "gemini:gemini-2.5-flash,groq:qwen/qwen3.8-27b,openrouter:google/gemma-4-31b-it:free"
+    llm_fast_chain: str = "groq:openai/gpt-oss-20b,gemini:gemini-2.5-flash-lite,openrouter:openrouter/free"
+    llm_vision_chain: str = "gemini:gemini-2.5-flash,groq:qwen/qwen3.8-27b,openrouter:openrouter/free"
     llm_speech_chain: str = "groq:whisper-large-v3-turbo"
-    llm_timeout_seconds: float = 45.0
+    llm_timeout_seconds: float = 60.0
+    gemini_thinking_headroom: int = 1500  # extra max_tokens for Gemini 2.5, whose hidden thinking tokens count against the limit
     llm_breaker_seconds: int = 60  # skip a provider this long after a rate limit / outage
     # Gemini's free tier may use prompts/outputs to improve Google products. The UI must warn
     # users against uploading confidential documents while this is true.
@@ -74,7 +75,7 @@ class Settings(BaseSettings):
     embedding_dim: int = 384
     embedding_batch_size: int = 16
     rerank_enabled: bool = False
-    rerank_backend: str = "local"  # local (fastembed cross-encoder) | voyage
+    rerank_backend: str = "auto"  # auto (voyage when VOYAGE_API_KEY is set, else local) | voyage | local (fastembed cross-encoder, ~2 GB RAM)
     rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
     voyage_rerank_model: str = "rerank-2.5"
     rerank_candidates: int = 30

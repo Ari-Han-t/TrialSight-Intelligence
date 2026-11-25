@@ -101,9 +101,16 @@ class OpenAICompatBackend:
 
         headers = {"HTTP-Referer": app_name, "X-Title": app_name} if spec.name == "openrouter" else None
         self.spec = spec
+        self.headroom = get_settings().gemini_thinking_headroom
         self._client = OpenAI(
             base_url=spec.base_url, api_key=api_key, timeout=timeout, max_retries=0, default_headers=headers
         )
+
+    def _adapt(self, kwargs: dict[str, Any]) -> dict[str, Any]:
+        """Provider quirks. Gemini 2.5 counts hidden thinking tokens against max_tokens, so give it headroom."""
+        if self.spec.name == "gemini" and kwargs.get("max_tokens"):
+            return {**kwargs, "max_tokens": int(kwargs["max_tokens"]) + self.headroom}
+        return kwargs
 
     @staticmethod
     def _convert(exc: Exception) -> ProviderCallError:
@@ -126,15 +133,22 @@ class OpenAICompatBackend:
     def chat(self, model: str, messages: list[dict], **kwargs: Any) -> ChatResult:
         import openai
 
+        kwargs = self._adapt(kwargs)
         try:
             resp = self._client.chat.completions.create(model=model, messages=messages, **kwargs)
         except openai.OpenAIError as exc:
             raise self._convert(exc) from None
+        if not resp.choices:
+            raise ProviderCallError("empty completion", status_code=422)
         msg = resp.choices[0].message
         calls = [
             {"id": tc.id, "name": tc.function.name, "arguments": tc.function.arguments}
             for tc in (msg.tool_calls or [])
         ]
+        if not (msg.content or "").strip() and not calls:
+            # e.g. Gemini 2.5 spends the whole max_tokens budget on hidden thinking and returns content=None.
+            # No breaker (the provider is healthy); the router falls through to the next entry.
+            raise ProviderCallError("empty completion", status_code=422)
         usage = {}
         if resp.usage:
             usage = {"input": resp.usage.prompt_tokens or 0, "output": resp.usage.completion_tokens or 0}
@@ -143,6 +157,7 @@ class OpenAICompatBackend:
     def stream(self, model: str, messages: list[dict], **kwargs: Any) -> Iterator[StreamChunk]:
         import openai
 
+        kwargs = self._adapt(kwargs)
         try:
             stream = self._client.chat.completions.create(
                 model=model, messages=messages, stream=True, stream_options={"include_usage": True}, **kwargs

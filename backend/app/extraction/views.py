@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agent.citations import resolve_citations
+from app.agent.citations import best_quote, resolve_citations
 from app.extraction.schema import DISCLAIMER, FIELD_BY_KEY, FIELDS, ROB_DOMAINS
 from app.models.orm import Document, EvidenceRow, RobAssessment
 
@@ -37,7 +37,14 @@ def _doc_info(d: Document) -> dict:
 
 
 def _resolve(db: Session, user_id: uuid.UUID, ids: set[int]) -> dict[int, dict]:
-    return {c["chunk_id"]: c for c in resolve_citations(db, user_id, sorted(ids))}
+    return {c["chunk_id"]: c for c in resolve_citations(db, user_id, sorted(ids), keep_text=True)}
+
+
+def _cite_for(base: dict, hint: str) -> dict:
+    """The citation with the quote chosen for this particular cell (a passage can support several fields)."""
+    c = {k: v for k, v in base.items() if k != "_text"}
+    c["quote"] = best_quote(base["_text"], hint)
+    return c
 
 
 def evidence_view(db: Session, user_id: uuid.UUID, project_id: uuid.UUID) -> dict:
@@ -52,8 +59,9 @@ def evidence_view(db: Session, user_id: uuid.UUID, project_id: uuid.UUID) -> dic
         cells = {}
         for key, cell in r.cells.items():
             spec = FIELD_BY_KEY.get(key)
-            cells[key] = {**cell, "display": format_value(spec.kind if spec else "text", cell.get("value")),
-                          "citations": [cites[c] for c in cell.get("citations", []) if c in cites]}
+            display = format_value(spec.kind if spec else "text", cell.get("value"))
+            hint = f"{spec.label if spec else key} {display}"
+            cells[key] = {**cell, "display": display, "citations": [_cite_for(cites[c], hint) for c in cell.get("citations", []) if c in cites]}
         out.append({"id": str(r.id), **_doc_info(d), "cells": cells, "meta": r.meta, "updated_at": r.updated_at.isoformat()})
     return {"fields": FIELD_META, "rows": out, "disclaimer": DISCLAIMER}
 
@@ -69,7 +77,8 @@ def rob_view(db: Session, user_id: uuid.UUID, project_id: uuid.UUID) -> dict:
     for r, d in rows:
         domains = {}
         for key, dom in r.domains.items():
-            domains[key] = {**dom, "evidence": [{**e, "citation": cites.get(e["chunk_id"])} for e in dom.get("evidence", [])]}
+            domains[key] = {**dom, "evidence": [{**e, "citation": _cite_for(cites[e["chunk_id"]], e.get("quote", "")) if e["chunk_id"] in cites else None}
+                                                for e in dom.get("evidence", [])]}
         out.append({"id": str(r.id), **_doc_info(d), "domains": domains, "overall": r.overall, "meta": r.meta,
                     "updated_at": r.updated_at.isoformat()})
     return {"domains": ROB_META, "assessments": out, "disclaimer": DISCLAIMER}

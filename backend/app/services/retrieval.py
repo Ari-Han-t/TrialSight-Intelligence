@@ -125,6 +125,8 @@ _rerankers: dict[str, Reranker] = {}
 def get_reranker(backend: str | None = None) -> Reranker | None:
     s = get_settings()
     backend = backend or s.rerank_backend
+    if backend == "auto":
+        backend = "voyage" if s.voyage_api_key else "local"
     if backend not in _rerankers:
         if backend == "voyage":
             if not s.voyage_api_key:

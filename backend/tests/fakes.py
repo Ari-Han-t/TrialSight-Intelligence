@@ -37,6 +37,8 @@ class FakeRouter:
         if not self.steps:
             raise AssertionError("FakeRouter ran out of scripted stream steps")
         step = self.steps.pop(0)
+        if callable(step):
+            step = step(messages)
         if isinstance(step, Exception):
             raise step
         yield from step if isinstance(step, list) else [step]
