@@ -102,6 +102,10 @@ def test_upload_ingest_search_and_cleanup(client, db):
     assert client.get(f"/documents/{doc_id}/pdf", headers=h).content[:5] == b"%PDF-"
     assert client.get(f"/documents/{doc_id}/pages/1/thumbnail", headers=h).content[:4] == b"\x89PNG"
     assert client.get(f"/documents/{doc_id}/pages/9/thumbnail", headers=h).status_code == 404
+    img = client.get(f"/documents/{doc_id}/pages/1/image", params={"width": 600, "highlight": "Adults were randomised 1:1 to drug X"}, headers=h)
+    assert img.status_code == 200 and img.content[:4] == b"\x89PNG" and int(img.headers["x-highlight-count"]) >= 1
+    assert client.get(f"/documents/{doc_id}/pages/9/image", headers=h).status_code == 404
+    assert client.get(f"/documents/{doc_id}/pages/1/image").status_code == 401
 
     for mode in ("hybrid", "dense", "lexical"):
         s = client.post("/search", headers=h, json={"project_id": pid, "query": "what was the sample size of participants", "mode": mode})

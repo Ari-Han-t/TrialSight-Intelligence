@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, File, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -21,7 +21,7 @@ from app.schemas.api import (
     PubmedResult,
     PubmedSearchIn,
 )
-from app.services import europepmc, ingestion
+from app.services import europepmc, ingestion, page_render
 
 router = APIRouter(tags=["documents"])
 
@@ -180,6 +180,35 @@ def page_thumbnail(
     if thumb is None:
         raise NotFoundError("No thumbnail for this page")
     return Response(bytes(thumb), media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.get(
+    "/documents/{document_id}/pages/{page_number}/image",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}}},
+    summary="Render a page of the stored PDF as a PNG, optionally highlighting a quoted passage",
+)
+def page_image(
+    document_id: uuid.UUID,
+    page_number: int,
+    width: int = Query(900, ge=300, le=1600),
+    highlight: str | None = Query(None, max_length=600, description="Passage to highlight (best effort; see X-Highlight-Count)"),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    doc = owned_document(db, user, document_id)
+    data = db.scalar(select(DocumentFile.data).where(DocumentFile.document_id == doc.id, DocumentFile.user_id == user.id))
+    if data is None:
+        raise NotFoundError("This document has no stored PDF")
+    try:
+        out = page_render.render_page(bytes(data), page_number, width, highlight)
+    except page_render.PageOutOfRange as exc:
+        raise NotFoundError(str(exc)) from None
+    return Response(
+        out.png, media_type="image/png",
+        headers={"Cache-Control": "private, max-age=3600", "X-Highlight-Count": str(out.highlights),
+                 "Access-Control-Expose-Headers": "X-Highlight-Count"},
+    )
 
 
 @router.get("/jobs/{job_id}", response_model=JobOut, summary="Ingestion job status")
