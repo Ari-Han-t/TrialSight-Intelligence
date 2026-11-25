@@ -32,6 +32,14 @@ describe("splitMarkers", () => {
     ]);
   });
 
+  it("tolerates spaces inside the brackets", () => {
+    expect(splitMarkers("x [ c:176 ] y")).toEqual([
+      { kind: "text", text: "x " },
+      { kind: "cite", chunkIds: [176] },
+      { kind: "text", text: " y" },
+    ]);
+  });
+
   it("accepts full-width brackets and leaves unrelated brackets alone", () => {
     expect(splitMarkers("a 【c:7】 [see table 2]")).toEqual([
       { kind: "text", text: "a " },

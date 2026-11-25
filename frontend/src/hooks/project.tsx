@@ -68,7 +68,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       reload,
       create: async (name, description = "") => {
         const p = await projectsApi.create(name, description);
-        setList((l) => [p, ...l]);
+        setList((l) => [p, ...l.filter((x) => x.id !== p.id)]);
         select(p.id);
         return p;
       },

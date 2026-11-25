@@ -1,7 +1,7 @@
 import type { Citation } from "./types";
 
 // Mirrors the backend marker grammar: [c:12], [c:12, c:13], [c:12,13]; full-width brackets are accepted too.
-const MARKER = /[\[\u3010]c:\s*(\d+(?:\s*,\s*(?:c:\s*)?\d+)*)\s*[\]\u3011]/g;
+const MARKER = /[\[\u3010]\s*c:\s*(\d+(?:\s*,\s*(?:c:\s*)?\d+)*)\s*[\]\u3011]/g;
 
 export type Segment = { kind: "text"; text: string } | { kind: "cite"; chunkIds: number[] };
 
@@ -24,7 +24,7 @@ export function splitMarkers(text: string): Segment[] {
 
 /** A marker still being streamed ("[c:1" without its closing bracket) must not flash as raw text. */
 export function hideTrailingPartialMarker(text: string): string {
-  return text.replace(/[\[\u3010]c?:?[\d\s,c:]*$/, "");
+  return text.replace(/[\[\u3010]\s*c?:?[\d\s,c:]*$/, "");
 }
 
 export interface ResolvedChip {
