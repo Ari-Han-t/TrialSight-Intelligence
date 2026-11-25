@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { documents, download, pageImagePath, pdfPath } from "../lib/api";
 import { pageLabel } from "../lib/citations";
 import { splitByQuote } from "../lib/highlight";
@@ -27,7 +27,8 @@ const Ctx = createContext<SourceCtx | null>(null);
 
 export function SourceProvider({ children }: { children: ReactNode }) {
   const [source, setSource] = useState<SourceRef | null>(null);
-  const value = useMemo(() => ({ source, open: setSource, close: () => setSource(null) }), [source]);
+  const close = useCallback(() => setSource(null), []);
+  const value = useMemo(() => ({ source, open: setSource, close }), [source, close]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

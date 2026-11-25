@@ -6,6 +6,9 @@ layer. The number of highlighted rectangles is returned so the UI can say honest
 from __future__ import annotations
 
 import re
+import threading
+import uuid
+from collections import OrderedDict
 from dataclasses import dataclass
 
 import pymupdf
@@ -22,6 +25,45 @@ class RenderedPage:
 
 class PageOutOfRange(ValueError):
     pass
+
+
+class PdfCache:
+    """Small byte-budgeted LRU of stored PDFs, so paging through a document does not re-read the file from the database
+    for every page image. Keys are document ids; callers must check ownership before using it."""
+
+    def __init__(self, max_bytes: int = 24 * 1024 * 1024) -> None:
+        self.max_bytes = max_bytes
+        self._items: OrderedDict[uuid.UUID, bytes] = OrderedDict()
+        self._size = 0
+        self._lock = threading.Lock()
+
+    def get(self, key: uuid.UUID) -> bytes | None:
+        with self._lock:
+            data = self._items.get(key)
+            if data is not None:
+                self._items.move_to_end(key)
+            return data
+
+    def put(self, key: uuid.UUID, data: bytes) -> None:
+        if len(data) > self.max_bytes:
+            return
+        with self._lock:
+            if key in self._items:
+                self._size -= len(self._items.pop(key))
+            self._items[key] = data
+            self._size += len(data)
+            while self._size > self.max_bytes:
+                _, old = self._items.popitem(last=False)
+                self._size -= len(old)
+
+    def discard(self, key: uuid.UUID) -> None:
+        with self._lock:
+            old = self._items.pop(key, None)
+            if old is not None:
+                self._size -= len(old)
+
+
+pdf_cache = PdfCache()
 
 
 def _needles(quote: str) -> list[str]:

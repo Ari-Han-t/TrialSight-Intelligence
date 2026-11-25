@@ -79,7 +79,7 @@ export function Workspace() {
               <label className="text-[13px] text-muted">
                 <span className="sr-only">Earlier conversations</span>
                 <select
-                  className="rounded-md border border-line-strong bg-surface px-2 py-1 text-sm text-ink"
+                  className="max-w-64 rounded-md border border-line-strong bg-surface px-2 py-1 text-sm text-ink"
                   value={conversationId ?? ""}
                   onChange={(e) => (e.target.value ? void load(e.target.value) : reset())}
                   disabled={running}

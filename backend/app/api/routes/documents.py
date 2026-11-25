@@ -131,6 +131,7 @@ def get_document(document_id: uuid.UUID, user: User = Depends(current_user), db:
 def delete_document(document_id: uuid.UUID, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
     db.delete(owned_document(db, user, document_id))
     db.commit()
+    page_render.pdf_cache.discard(document_id)
     return Response(status_code=204)
 
 
@@ -197,11 +198,15 @@ def page_image(
     db: Session = Depends(get_db),
 ) -> Response:
     doc = owned_document(db, user, document_id)
-    data = db.scalar(select(DocumentFile.data).where(DocumentFile.document_id == doc.id, DocumentFile.user_id == user.id))
+    data = page_render.pdf_cache.get(doc.id)
     if data is None:
-        raise NotFoundError("This document has no stored PDF")
+        raw = db.scalar(select(DocumentFile.data).where(DocumentFile.document_id == doc.id, DocumentFile.user_id == user.id))
+        if raw is None:
+            raise NotFoundError("This document has no stored PDF")
+        data = bytes(raw)
+        page_render.pdf_cache.put(doc.id, data)
     try:
-        out = page_render.render_page(bytes(data), page_number, width, highlight)
+        out = page_render.render_page(data, page_number, width, highlight)
     except page_render.PageOutOfRange as exc:
         raise NotFoundError(str(exc)) from None
     return Response(

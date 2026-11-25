@@ -23,3 +23,21 @@ def test_render_with_and_without_highlight():
 def test_page_out_of_range():
     with pytest.raises(PageOutOfRange):
         render_page(_pdf(), 2)
+
+
+def test_pdf_cache_evicts_least_recently_used_within_budget():
+    import uuid
+
+    from app.services.page_render import PdfCache
+
+    c = PdfCache(max_bytes=10)
+    a, b, d = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    c.put(a, b"1234")
+    c.put(b, b"5678")
+    assert c.get(a) == b"1234"  # a is now most recent
+    c.put(d, b"abcd")  # 12 bytes > 10: evicts b
+    assert c.get(b) is None and c.get(a) == b"1234" and c.get(d) == b"abcd"
+    c.put(uuid.uuid4(), b"x" * 11)  # larger than the whole budget: not cached
+    assert c.get(a) == b"1234"
+    c.discard(a)
+    assert c.get(a) is None
