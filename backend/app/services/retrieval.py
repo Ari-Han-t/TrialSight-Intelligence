@@ -139,7 +139,7 @@ class VoyageReranker:
                 raise UpstreamError("Voyage rerank is unreachable") from exc
             if resp.status_code != 429 or attempt == 3:
                 break
-            time.sleep(21)  # the free tier allows 3 requests per minute
+            time.sleep(30)  # the free tier allows 3 requests per minute
         if resp.status_code >= 400:
             raise UpstreamError(f"Voyage rerank returned HTTP {resp.status_code}")
         out = [0.0] * len(passages)

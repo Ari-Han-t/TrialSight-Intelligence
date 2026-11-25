@@ -208,3 +208,10 @@ def test_tool_schemas_are_openai_style_and_complete():
     for t in T.TOOL_SCHEMAS:
         assert t["type"] == "function" and t["function"]["parameters"]["type"] == "object" and t["function"]["description"]
     assert set(names) == set(T.TOOLS)
+
+
+def test_malformed_tool_arguments_become_tool_errors():
+    ctx = T.ToolContext(db=None, user_id=None, project_id=None, llm=None)  # type: ignore[arg-type]
+    ctx.docs = [T.DocInfo("d1", __import__("uuid").uuid4(), "t", 2020, "pdf", 3, True, False, [])]
+    r = T.run_tool(ctx, "search_evidence", json.dumps({"query": "dose", "top_k": "many"}))
+    assert not r.ok and "invalid arguments" in r.content

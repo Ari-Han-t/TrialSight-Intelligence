@@ -204,7 +204,8 @@ def search_evidence(ctx: ToolContext, args: dict) -> ToolResult:
 
 def read_pages(ctx: ToolContext, args: dict) -> ToolResult:
     doc = ctx.doc(args.get("document_id", ""))
-    pages = sorted({int(p) for p in args.get("pages") or []})[:3]
+    raw_pages = args.get("pages") or []
+    pages = sorted({int(n) for n in re.findall(r"\d+", str(raw_pages))})[:3]
     if not pages:
         raise ToolError("pages must list one to three page numbers")
     rows = ctx.db.scalars(select(Chunk).where(
@@ -398,3 +399,5 @@ def run_tool(ctx: ToolContext, name: str, raw_args: str) -> ToolResult:
     except AppError as exc:
         ctx.db.rollback()
         return ToolResult(f"Error: {exc.message}", {"tool": name, "summary": f"error: {exc.message}"}, ok=False)
+    except (ValueError, TypeError, KeyError) as exc:  # malformed arguments from the model
+        return ToolResult(f"Error: invalid arguments ({type(exc).__name__})", {"tool": name, "summary": "invalid arguments"}, ok=False)

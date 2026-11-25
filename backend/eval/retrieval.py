@@ -198,6 +198,7 @@ def main() -> None:
                 get(key, name, desc).add(rk(fused[key]), t_dense + t_lex, q.id)
             if reranker is not None:
                 pool = fused["rrf"][: s.rerank_candidates]
+                time.sleep(21)  # Voyage's free tier allows 3 requests per minute; pacing keeps the measured latency free of retry waits
                 t0 = time.perf_counter()
                 sc = reranker.scores(q.question, [rerank_text[i] for i in pool])
                 ms = (time.perf_counter() - t0) * 1000

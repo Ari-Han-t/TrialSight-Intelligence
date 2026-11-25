@@ -1,0 +1,33 @@
+{
+  "_comment": "Hand-labelled by reading the papers (abstract + methods + results). primary_outcome_all: every inner list needs at least one of its phrases in the extracted text (case-insensitive). primary_result_numbers: every number must appear in the extracted value.",
+  "PMC6937915": {
+    "label": "Oxytocin ED95 dose-finding (150 parturients enrolled and randomised, 145 completed)",
+    "n_randomised": 150,
+    "primary_outcome_all": [["ed95", "95% effective dose"], ["uterine tone", "uterotonic", "adequate"]],
+    "primary_result_numbers": ["7.72", "5.80", "12.67"]
+  },
+  "PMC9012360": {
+    "label": "Vitamin D3 in HIV-positive pregnant women, Tanzania (1,148 + 1,152 randomised)",
+    "n_randomised": 2300,
+    "primary_outcome_all": [["hiv progression"], ["small-for-gestational", "small for gestational", "sga"], ["stunting"]],
+    "primary_result_numbers": ["1.21", "0.97", "1.52"]
+  },
+  "PMC9591057": {
+    "label": "Malaria chemoprevention in sickle cell anaemia, Kenya (246 randomised: 81/83/82)",
+    "n_randomised": 246,
+    "primary_outcome_all": [["clinical malaria"], ["incidence"]],
+    "primary_result_numbers": ["3.05", "1.36"]
+  },
+  "PMC9455881": {
+    "label": "TARGET stepped-wedge trial, gestational diabetes (1,100 women, 10 hospitals randomised to dates)",
+    "n_randomised": 1100,
+    "primary_outcome_all": [["large for gestational age", "large-for-gestational-age", "lga"]],
+    "primary_result_numbers": ["0.96", "0.66", "1.40"]
+  },
+  "PMC9255731": {
+    "label": "MISSION door-to-needle time cluster trial (1,634 patients, 22 hospitals)",
+    "n_randomised": 1634,
+    "primary_outcome_all": [["door-to-needle", "dnt"], ["60"]],
+    "primary_result_numbers": ["82.0", "73.3", "1.77"]
+  }
+}

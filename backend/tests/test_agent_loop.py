@@ -211,3 +211,18 @@ def test_corrective_round_that_is_not_better_keeps_the_original(rig, monkeypatch
     res = make(router, Recorder()).run()
     assert res.answer == "Original [c:1]. Another [c:2]." and res.verification["corrected"] is False
     assert "correction_note" in res.verification
+
+
+def test_answer_with_evidence_but_no_citations_is_repaired_once(rig):
+    router = FakeRouter([[tool_call("search_evidence", {"query": "x"})], text("The dose was 5 mg daily.")],
+                        chat_handler=lambda role, msgs: "The dose was 5 mg daily [c:1].")
+    rec = Recorder()
+    res = make(router, rec).run()
+    assert res.answer == "The dose was 5 mg daily [c:1]." and [c["chunk_id"] for c in res.citations] == [1]
+    assert any("citations were missing" in d["message"] for d in rec.of("notice"))
+
+
+def test_failed_citation_repair_keeps_the_original_answer(rig):
+    router = FakeRouter([[tool_call("search_evidence", {"query": "x"})], text("The dose was 5 mg daily.")], chat_handler=lambda role, msgs: "still nothing")
+    res = make(router, Recorder()).run()
+    assert res.answer == "The dose was 5 mg daily." and res.citations == []

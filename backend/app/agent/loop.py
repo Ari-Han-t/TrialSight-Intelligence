@@ -69,6 +69,7 @@ class AgentRun:
         self.db, self.llm, self.emit, self.question = db, llm, emit, question
         self.ctx = T.ToolContext(db, user_id, project_id, llm, allow_imports=allow_imports)
         self.history = history or []
+        self._messages_at_end: list[dict] = []
         self.user_id = user_id
         self.result = RunResult()
 
@@ -191,6 +192,7 @@ class AgentRun:
         self.result.answer = answer
         if not answer:
             raise UpstreamError("The model returned no answer", code="empty_answer")
+        self._messages_at_end = messages
 
     def _derived_plan(self, call: dict) -> str:
         args = _safe_json(call["arguments"])
@@ -203,8 +205,10 @@ class AgentRun:
         self.llm.deadline = time.monotonic() + VERIFY_WINDOW_SECONDS
         self.llm.token_budget = None  # the verification pass always runs
         allowed = set(self.ctx.seen)
+        if self.ctx.seen and not is_refusal(res.answer) and not (set(marker_ids(res.answer)) & allowed):
+            self._repair_citations()
         raw = res.answer
-        res.answer, invalid = sanitize_markers(raw, allowed)
+        res.answer, invalid = sanitize_markers(res.answer, allowed)
         if invalid:
             log.info("dropped citations to chunks that were never retrieved", extra={"count": len(invalid)})
         if not self.ctx.seen and not is_refusal(res.answer) and "compute_effect" not in self.ctx.tools_used:
@@ -226,6 +230,20 @@ class AgentRun:
                 log.warning("corrective round failed", extra={"code": exc.code})
         res.verification = res.verification or v
         res.verification["final"] = True
+
+    def _repair_citations(self) -> None:
+        """The answer used evidence but cites nothing valid: ask once for the same answer with [c:ID] markers."""
+        res = self.result
+        msgs = [*self._messages_at_end, {"role": "assistant", "content": res.answer},
+                {"role": "user", "content": "Rewrite that answer so every factual sentence ends with the [c:ID] marker of the passage it comes from "
+                                            "(ids as shown in the <chunk id=...> tags above). Keep it concise. Do not add facts."}]
+        try:
+            fixed = self.llm.chat("reasoning", msgs, max_tokens=900).text.strip()
+        except UpstreamError:
+            return
+        if fixed and set(marker_ids(fixed)) & set(self.ctx.seen):
+            self.emit("notice", {"message": "citations were missing; asked the model to add them"})
+            res.answer = fixed
 
     def _emit_citations(self, start: int = 1) -> None:
         res = self.result
