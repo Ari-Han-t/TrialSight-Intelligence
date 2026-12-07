@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.svg" width="96" height="96" alt="TrialSight logo: a small forest plot on a teal tile"></p>
+
 # TrialSight Intelligence
 
 Clinical Trial Evidence Assistant — a product-focused RAG system for secure, citation-grounded interrogation of clinical trial PDFs.
