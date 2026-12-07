@@ -210,3 +210,23 @@ def test_daily_cap_429_opens_a_long_breaker_and_falls_back_cleanly():
     r = LLMRouter(s, backends={"openrouter": ob, "groq": gq}, clock=lambda: clock[0])
     assert r.chat("reasoning", []).text == "from groq"
     assert r.chat("reasoning", []).text == "from groq" and ob.calls == 1  # not tried again while the cap is in effect
+
+
+def test_gemini_rejecting_foreign_tool_calls_is_parked_so_the_wait_logic_sees_a_cooldown():
+    t = [0.0]
+    g = FakeBackend("groq", [ProviderCallError("x", status_code=429, retry_after=20)])
+    m = FakeBackend("gemini", [ProviderCallError("HTTP 400", status_code=400)])
+    o = FakeBackend("openrouter", [ProviderCallError("x", status_code=429, retry_after=30)])
+    r = make({"groq": g, "gemini": m, "openrouter": o}, now=lambda: t[0])
+    history = [{"role": "user", "content": "q"}, {"role": "assistant", "content": None, "tool_calls": [{"id": "1"}]},
+               {"role": "tool", "tool_call_id": "1", "content": "r"}]
+    with pytest.raises(UpstreamError):
+        r.chat("reasoning", history)
+    assert r.cooldown_seconds("reasoning") == 20  # the shortest wait, not 0 because gemini looked usable
+    # a plain 400 without tool history is not parked
+    m2 = FakeBackend("gemini", [ProviderCallError("HTTP 400", status_code=400)])
+    r2 = make({"groq": FakeBackend("groq", [ProviderCallError("x", status_code=429, retry_after=20)]), "gemini": m2,
+               "openrouter": FakeBackend("openrouter", [ProviderCallError("x", status_code=429, retry_after=30)])}, now=lambda: t[0])
+    with pytest.raises(UpstreamError):
+        r2.chat("reasoning", [{"role": "user", "content": "q"}])
+    assert r2.cooldown_seconds("reasoning") == 0

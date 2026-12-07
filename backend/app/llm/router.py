@@ -313,6 +313,15 @@ class LLMRouter:
                 else:
                     st.breaker_until = until
 
+    def _note_tool_history_rejected(self, provider: str, model: str, err: ProviderCallError, messages: list[dict]) -> None:
+        """Gemini's OpenAI-compatible endpoint answers HTTP 400 ('missing thought_signature') when the conversation contains a tool
+        call it did not sign, which includes every call made by another provider and every call whose signature we dropped. That
+        400 says nothing about Gemini's health, but left alone it makes Gemini look usable, so a rate-limited rest of the chain
+        is not waited out (the run fails instead of pausing for a few seconds). Park this model briefly so the wait logic sees it."""
+        if provider == "gemini" and err.status_code == 400 and any(m.get("role") == "assistant" and m.get("tool_calls") for m in messages):
+            with self._lock:
+                self._model_breaker[(provider, model)] = self._clock() + float(self.settings.llm_breaker_seconds)
+
     def _no_provider(self, role: str, last: ProviderCallError | None) -> UpstreamError:
         if not self.configured(role):
             return UpstreamError(f"No LLM provider is configured for role '{role}'", code="llm_unconfigured")
@@ -328,6 +337,7 @@ class LLMRouter:
                 result = self._backend(provider).chat(model, messages, **kwargs)
             except ProviderCallError as err:
                 self._record_error(provider, err, model)
+                self._note_tool_history_rejected(provider, model, err, messages)
                 log.warning("llm call failed", extra={"role": role, "provider": provider, "model": model, "kind": err.kind})
                 last = err
                 continue
@@ -353,6 +363,7 @@ class LLMRouter:
                     yield chunk
             except ProviderCallError as err:
                 self._record_error(provider, err, model)
+                self._note_tool_history_rejected(provider, model, err, messages)
                 log.warning("llm stream failed", extra={"role": role, "provider": provider, "model": model,
                                                         "kind": err.kind, "mid_stream": started})
                 if started:
