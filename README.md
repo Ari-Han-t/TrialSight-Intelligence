@@ -19,6 +19,21 @@ Highlights
 - Cost controls and rate limiting (Redis optional)
 - Simple deploy path: Render (backend) + Vercel (frontend)
 
+Performance
+-----------
+Measured on one Windows laptop against a remote Neon database and free-tier LLM providers (wall-clock figures include network time and provider variance; samples are small, details and raw numbers in `backend/eval/results.md`).
+
+| Target | Before | After | Notes |
+|---|---|---|---|
+| Peak RSS ingesting a 6-page PDF | 705 MB (3 runs: 705, 706, 705) | 503 MB (3 runs: 503, 504, 500) | embedding batch size 16 -> 4; the rest is PyMuPDF's table-detection model (~150 MB) and the embedding model |
+| `ask`: model calls per question | 3 (median, n=7 paired) | 2 | the question is searched before the first model call (measured on the first variant of this change; 2 pairs re-checked on the shipped variant agree) |
+| `ask`: median latency, controlled A/B | 5.2 s (n=7 paired) | 3.6 s | one model round trip fewer; 5 of 7 questions faster, 2 slower |
+| `ask`: median tokens per question | 3666 | 3239 | |
+| One hybrid search (n=20 per block, 2 blocks) | 1546 / 1721 ms | 1024 / 1046 ms | dense and lexical queries run concurrently |
+| Retrieval, original questions (30) | Recall@5 27/30, MRR 0.721 | 29/30, 0.726 | 30 -> 10 candidates per ranker; within noise (2 questions) |
+| Retrieval, paraphrased questions (20) | Recall@5 16/20, MRR 0.469 | 16/20, 0.453 | unchanged within noise (Recall@10 18 -> 19) |
+| Faithfulness run | 7/15 answerable completed (rate limited) | 14/15 answerable completed (1 failed on provider limits), 3/4 unanswerable refused correctly (1 failed); 75% of 20 cited claims judged supported (90% with partial), 64% of answers cite a gold page (see the caveat in results.md) | see `backend/eval/results.md` |
+
 Architecture (high level)
 -------------------------
 
