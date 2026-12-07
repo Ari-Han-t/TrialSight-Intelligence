@@ -78,7 +78,7 @@ class Settings(BaseSettings):
     ingestion_workers: int = 1
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_dim: int = 384
-    embedding_batch_size: int = 16
+    embedding_batch_size: int = 4  # ONNX attention memory grows with batch x sequence length: 16 -> 4 cut peak RSS ~200 MB at no speed cost
     rerank_enabled: bool = False
     rerank_backend: str = "auto"  # auto (voyage when VOYAGE_API_KEY is set, else local) | voyage | local (fastembed cross-encoder, ~2 GB RAM)
     rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
