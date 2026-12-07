@@ -22,7 +22,8 @@ RUN python -c "from fastembed import TextEmbedding; list(TextEmbedding(model_nam
 COPY . .
 
 # Non-root runtime user; the model cache must stay readable (and writable for the optional reranker).
-RUN useradd --system --no-create-home --uid 10001 appuser \
+# UID 1000 because Hugging Face Spaces runs containers as that user.
+RUN useradd --system --no-create-home --uid 1000 appuser \
     && chown -R appuser:appuser /opt/models
 USER appuser
 
