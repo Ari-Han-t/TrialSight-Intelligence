@@ -89,6 +89,18 @@ def _fresh_limiter():
     limiter.reset()
 
 
+@pytest.fixture(autouse=True)
+def _scripted_agent_runs(monkeypatch):
+    """The integration tests script the model's first step as a tool call, so the loop's pre-search must be off for them
+    (tests/test_agent_loop.py covers the pre-search itself)."""
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("AGENT_PREFETCH", "false")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 @pytest.fixture()
 def client(test_schema, monkeypatch):
     from fastapi.testclient import TestClient
