@@ -10,6 +10,7 @@ import time
 import uuid
 from collections import defaultdict
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -18,6 +19,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.db import new_session
 from app.core.errors import UpstreamError
 from app.models.orm import Chunk, Document
 from app.services.embeddings import get_embedder
@@ -184,8 +186,8 @@ def dense_ranking(db: Session, user_id: uuid.UUID, project_id: uuid.UUID, query:
     qvec = get_embedder().embed_query(query)
     # Filtered HNSW search can return too few rows (the filter applies after the index scan);
     # pgvector >= 0.8 iterative scans keep scanning until `limit` rows pass the filter.
-    db.execute(text("SET LOCAL hnsw.ef_search = 100"))
-    db.execute(text("SET LOCAL hnsw.iterative_scan = relaxed_order"))
+    # one statement instead of two SET LOCALs: each statement is a network round trip to the (remote) database
+    db.execute(text("SELECT set_config('hnsw.ef_search', '100', true), set_config('hnsw.iterative_scan', 'relaxed_order', true)"))
     stmt = (
         select(Chunk.id)
         .where(*_scope(project_id, user_id, filters), Chunk.embedding.is_not(None))
@@ -264,6 +266,18 @@ def lexical_ranking(
     return [r[0] for r in rows]
 
 
+_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="retrieval")
+
+
+def _lexical_own_session(*args, **kwargs) -> list[int]:
+    """lexical_ranking on its own session so it can overlap the dense query (a Session is not thread safe)."""
+    db = new_session()
+    try:
+        return lexical_ranking(db, *args, **kwargs)
+    finally:
+        db.close()
+
+
 def search(
     db: Session,
     user_id: uuid.UUID,
@@ -278,16 +292,30 @@ def search(
     candidates: int | None = None,
     fusion: str = "rrf",  # rrf | weighted_rrf | rank_norm
     weights: dict[str, float] | None = None,  # per ranker: {"dense": w, "lexical": w}; default 1.0 each
+    parallel: bool = True,  # hybrid: run the lexical query on a second connection concurrently with the dense one
 ) -> list[Hit]:
     s = get_settings()
-    n = candidates or max(s.rerank_candidates, top_k * 3)
+    use_rerank = rerank if rerank is not None else s.rerank_enabled
+    # Candidate depth per ranker. A reranker needs a wide pool; without one, shallow lists fuse better: each ranker's weak tail
+    # only adds noise to RRF (measured on the eval corpus: depth 8 beats depth 30 on both question sets, see eval/results.md).
+    n = candidates or (max(s.rerank_candidates, top_k * 3) if use_rerank else max(s.retrieval_depth, top_k))
     rankings: dict[str, list[int]] = {}
-    if mode in ("hybrid", "dense"):
-        rankings["dense"] = dense_ranking(db, user_id, project_id, query, n, filters)
-    if mode in ("hybrid", "lexical"):
-        rankings["lexical"] = lexical_ranking(db, user_id, project_id, query, n, filters)
     if mode not in ("hybrid", "dense", "lexical"):
         raise ValueError(f"unknown mode {mode}")
+    if mode == "hybrid" and parallel:
+        # the two rankers are independent queries: run the lexical one on a second connection while the dense one
+        # embeds the query and runs here, so a hybrid search costs one database round trip of latency, not two
+        lex_future = _pool.submit(_lexical_own_session, user_id, project_id, query, n, filters)
+        try:
+            dense = dense_ranking(db, user_id, project_id, query, n, filters)
+        finally:
+            lex = lex_future.result()
+        rankings["dense"], rankings["lexical"] = dense, lex
+    else:
+        if mode in ("hybrid", "dense"):
+            rankings["dense"] = dense_ranking(db, user_id, project_id, query, n, filters)
+        if mode in ("hybrid", "lexical"):
+            rankings["lexical"] = lexical_ranking(db, user_id, project_id, query, n, filters)
 
     w = [(weights or {}).get(name, 1.0) for name in rankings]
     if len(rankings) > 1 and fusion == "weighted_rrf":
@@ -299,7 +327,7 @@ def search(
     else:
         fused = None
     fused = fused if fused is not None else [(i, 1.0 / (RRF_K + r)) for r, i in enumerate(next(iter(rankings.values())), 1)]
-    pool = fused[: (s.rerank_candidates if (rerank if rerank is not None else s.rerank_enabled) else top_k)]
+    pool = fused[: (s.rerank_candidates if use_rerank else top_k)]
     if not pool:
         return []
 
@@ -318,7 +346,7 @@ def search(
         ranks = {name: r.index(cid) + 1 for name, r in rankings.items() if cid in r}
         hits.append(Hit(cid, c.document_id, title, st, c.page_start, c.page_end, pag, c.section, c.chunk_type, c.text, score, ranks))
 
-    if rerank if rerank is not None else s.rerank_enabled:
+    if use_rerank:
         reranker = get_reranker(rerank_backend)
         if reranker is not None and hits:
             sc = reranker.scores(query, [f"{by_id[h.chunk_id][0].header}\n{h.text}" for h in hits])

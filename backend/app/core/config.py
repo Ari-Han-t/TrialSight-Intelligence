@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     agent_token_budget: int = 30000  # input + output tokens across one /ask run (Groq free tier is token-per-minute limited)
     agent_timeout_seconds: float = 180.0
     agent_history_turns: int = 2
+    agent_prefetch: bool = True  # search the question before the first model call (saves one model round trip)
     verifier_unsupported_threshold: float = 0.30
     extraction_role: str = "fast"  # model role for evidence-table field extraction
     rob_role: str = "reasoning"  # model role for risk-of-bias judgements
@@ -83,6 +84,7 @@ class Settings(BaseSettings):
     rerank_backend: str = "auto"  # auto (voyage when VOYAGE_API_KEY is set, else local) | voyage | local (fastembed cross-encoder, ~2 GB RAM)
     rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
     voyage_rerank_model: str = "rerank-2.5"
+    retrieval_depth: int = 8  # candidates per ranker when no reranker is used (30 when reranking)
     rerank_candidates: int = 30
     chunk_target_words: int = 300  # ~400 tokens
     chunk_overlap_words: int = 50

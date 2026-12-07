@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections import OrderedDict
 from collections.abc import Sequence
 from typing import Protocol
 
@@ -32,6 +33,8 @@ class FastEmbedEmbedder:
         self.batch_size = batch_size
         self._model = None
         self._lock = threading.Lock()
+        self._query_cache: OrderedDict[str, list[float]] = OrderedDict()  # the agent often embeds the same text twice (prefetch, retry, correction)
+        self._query_cache_size = 256
 
     def _load(self):
         if self._model is None:
@@ -50,8 +53,17 @@ class FastEmbedEmbedder:
         return [v.tolist() for v in model.embed(list(texts), batch_size=self.batch_size)]
 
     def embed_query(self, text: str) -> list[float]:
-        model = self._load()
-        return next(iter(model.embed([BGE_QUERY_PREFIX + text]))).tolist()
+        with self._lock:
+            hit = self._query_cache.get(text)
+            if hit is not None:
+                self._query_cache.move_to_end(text)
+                return list(hit)
+        vec = next(iter(self._load().embed([BGE_QUERY_PREFIX + text]))).tolist()
+        with self._lock:
+            self._query_cache[text] = vec
+            while len(self._query_cache) > self._query_cache_size:
+                self._query_cache.popitem(last=False)
+        return list(vec)
 
 
 _embedder: Embedder | None = None
