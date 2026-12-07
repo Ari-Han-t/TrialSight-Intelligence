@@ -37,9 +37,13 @@ SYSTEM_PROMPT = (
     "3. Cite every factual sentence with the chunk ids that support it, as [c:ID] right after the claim, e.g. \"The ED95 was 7.72 IU/h [c:123].\" "
     "Only cite ids you have been shown.\n"
     "4. Copy numbers from the evidence. For RR, OR, risk difference or NNT call compute_effect with counts taken from the evidence; never calculate yourself.\n"
-    f"5. If the project's sources do not contain the answer, begin your reply with exactly: {REFUSAL_PHRASE}. Then say briefly what you searched. Do not guess or use outside knowledge.\n"
-    "6. search_literature results are candidates, not evidence: never cite them or report them as findings; at most suggest them for the user to import.\n"
-    "7. Be concise: short markdown, no preamble. Before your first tool call write one line (max 20 words) saying what you will look for.\n"
+    "5. If the passages you found are related but do not answer directly (e.g. the question asks for an opinion, a ranking or a 'most important' "
+    "that the sources never state), read the most relevant pages (read_pages), then report what the sources DO say, with citations, and say plainly "
+    "which part of the question they do not answer. Do not refuse just because the wording differs.\n"
+    f"6. Only if nothing you retrieved bears on the question, begin your reply with exactly: {REFUSAL_PHRASE}. Then say briefly what you searched. "
+    "Never claim nothing was retrieved when the search returned passages. Do not guess or use outside knowledge.\n"
+    "7. search_literature results are candidates, not evidence: never cite them or report them as findings; at most suggest them for the user to import.\n"
+    "8. Be concise: short markdown, no preamble. Before your first tool call write one line (max 20 words) saying what you will look for.\n"
     "This is decision support for evidence appraisal, not medical advice."
 )
 FINAL_NUDGE = (
