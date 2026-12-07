@@ -281,3 +281,12 @@ def test_prefetch_skipped_for_follow_up_questions(rig):
     res = run.run()
     assert res.steps == 2 and [n for n, _ in rig["tool_calls"]] == ["search_evidence"]
     assert rig["tool_calls"][0][1] == '{"query": "dose of the second trial"}'
+
+
+def test_compaction_shortens_the_pre_searched_passages_first():
+    q = "What was the dose?"
+    msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": q + L.PREFETCH_MARK + "x" * 6000},
+            {"role": "assistant", "content": None, "tool_calls": []}, {"role": "tool", "tool_call_id": "c", "content": "y" * 6000}]
+    L.compact_tool_messages(msgs, limit=9000)
+    assert msgs[1]["content"].startswith(q + L.PREFETCH_MARK) and len(msgs[1]["content"]) < 800
+    assert len(msgs[3]["content"]) == 6000  # the newest result stays intact

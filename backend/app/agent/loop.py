@@ -46,6 +46,7 @@ SYSTEM_PROMPT = (
     "8. Be concise: short markdown, no preamble. Before your first tool call write one line (max 20 words) saying what you will look for.\n"
     "This is decision support for evidence appraisal, not medical advice."
 )
+PREFETCH_MARK = "\n\nsearch_evidence results for this question (already retrieved for you):\n"
 PREFETCH_NOTE = (
     "\n9. The question has already been searched once for you: see the search_evidence results after the question. Answer from it when it is sufficient. "
     "Search again (different wording, a filter, read_pages or get_table) only when it is clearly not enough, and then do not repeat the same query."
@@ -369,15 +370,17 @@ TOOL_CONTEXT_CHARS = 9000  # keep the prompt small: the free tiers cap tokens pe
 
 
 def compact_tool_messages(messages: list[dict], limit: int = TOOL_CONTEXT_CHARS) -> None:
-    """Shrink the oldest tool results (in place) once all of them exceed `limit` characters; the newest stay intact."""
-    tool_idx = [i for i, m in enumerate(messages) if m.get("role") == "tool"]
+    """Shrink the oldest tool results (in place) once all of them exceed `limit` characters; the newest stay intact.
+    The pre-searched passages (in the user turn, after the question) count as the oldest tool result."""
+    tool_idx = [i for i, m in enumerate(messages) if m.get("role") == "tool" or (m.get("role") == "user" and PREFETCH_MARK in m["content"])]
     total = sum(len(messages[i]["content"]) for i in tool_idx)
     for i in tool_idx[:-1]:
         if total <= limit:
             break
         content = messages[i]["content"]
         if len(content) > 600:
-            shrunk = content[:500].rstrip() + "\n[older tool result shortened; search again if you need the rest of its passages]"
+            head, mark, body = content.partition(PREFETCH_MARK) if messages[i]["role"] == "user" else ("", "", content)
+            shrunk = head + mark + body[:500].rstrip() + "\n[older tool result shortened; search again if you need the rest of its passages]"
             total -= len(content) - len(shrunk)
             messages[i]["content"] = shrunk
 
