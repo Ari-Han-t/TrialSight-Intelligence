@@ -259,9 +259,8 @@ def test_prefetch_searches_before_the_first_model_call(rig):
     assert res.status == "done" and res.steps == 1 and res.tool_calls == 1
     assert rig["tool_calls"] == [("search_evidence", '{"query": "What was the dose?"}')]
     msgs = router.stream_calls[0]["messages"]
-    assert [m["role"] for m in msgs] == ["system", "user", "assistant", "tool"]
-    assert msgs[2]["tool_calls"][0]["function"]["name"] == "search_evidence"
-    assert msgs[3]["content"] == "<data>passages</data>"
+    assert [m["role"] for m in msgs] == ["system", "user"]  # plain text: providers reject tool calls they did not generate
+    assert msgs[1]["content"].startswith("What was the dose?") and msgs[1]["content"].endswith("<data>passages</data>")
     names = rec.names()
     assert names.index("tool_call") < names.index("tool_result") < names.index("answer_delta")
     assert rec.of("tool_call")[0]["step"] == 0

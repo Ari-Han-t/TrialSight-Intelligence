@@ -47,7 +47,7 @@ SYSTEM_PROMPT = (
     "This is decision support for evidence appraisal, not medical advice."
 )
 PREFETCH_NOTE = (
-    "\n9. The question has already been searched once for you: see the search_evidence result below. Answer from it when it is sufficient. "
+    "\n9. The question has already been searched once for you: see the search_evidence results after the question. Answer from it when it is sufficient. "
     "Search again (different wording, a filter, read_pages or get_table) only when it is clearly not enough, and then do not repeat the same query."
 )
 FINAL_NUDGE = (
@@ -226,8 +226,7 @@ class AgentRun:
         self._messages_at_end = messages
 
     def _prefetch(self, messages: list[dict]) -> bool:
-        """Run search_evidence on the question before the first model call and hand the passages to the model as if it had
-        called the tool itself. A fresh question almost always starts with that exact search, so this saves one model round trip
+        """Run search_evidence on the question before the first model call and hand the passages to the model with the question. A fresh question almost always starts with that exact search, so this saves one model round trip
         (and the tool schemas and system prompt it would re-send); the model can still call any tool afterwards. Skipped for
         follow-up questions, whose wording is not a standalone query."""
         if not self.s.agent_prefetch or self.history or len(self.question.strip()) < 8:
@@ -244,9 +243,9 @@ class AgentRun:
                                   **{k: v for k, v in out.summary.items() if k != "tool"}, "name": "search_evidence"})
         if not out.ok:
             return False
-        messages.append({"role": "assistant", "content": None, "tool_calls": [
-            {"id": call_id, "type": "function", "function": {"name": "search_evidence", "arguments": args}}]})
-        messages.append({"role": "tool", "tool_call_id": call_id, "content": out.content})
+        # Plain text in the user turn, not a synthetic assistant tool call: Gemini rejects a tool call it did not produce itself
+        # (missing thought_signature), which would break the fallback chain.
+        messages[-1] = {"role": "user", "content": f"{self.question}\n\nsearch_evidence results for this question (already retrieved for you):\n{out.content}"}
         messages[0] = {"role": "system", "content": SYSTEM_PROMPT + PREFETCH_NOTE}
         return True
 
