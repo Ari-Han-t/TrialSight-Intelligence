@@ -42,6 +42,7 @@ FUSION_ROWS = [
     ("wrrf_dense2", "Hybrid weighted RRF, dense x2", "w_dense=2, w_bm25=1"),
     ("norm_1_1", "Hybrid rank-normalised linear", "1 - (rank-1)/n per ranker, equal weights"),
     ("norm_lex2", "Hybrid rank-normalised linear, BM25 x2", "w_bm25=2"),
+    ("rrf_d8", "Hybrid RRF, 8 candidates per ranker (current default)", "equal weights, lists cut to their top 8 before fusion"),
 ]
 
 
@@ -137,6 +138,7 @@ def fuse_variants(dense: list[int], lex: list[int]) -> dict[str, list[int]]:
         "wrrf_dense2": ids(retrieval.weighted_rrf_fuse([dense, lex], [2.0, 1.0])),
         "norm_1_1": ids(retrieval.rank_norm_fuse([dense, lex], [1.0, 1.0])),
         "norm_lex2": ids(retrieval.rank_norm_fuse([dense, lex], [1.0, 2.0])),
+        "rrf_d8": ids(retrieval.rrf_fuse([dense[:8], lex[:8]])),
     }
 
 

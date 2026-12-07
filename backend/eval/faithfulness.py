@@ -11,6 +11,7 @@ The verifier is itself a model (gpt-oss-20b), so 'supported' is a model judgemen
 from __future__ import annotations
 
 import json
+import os
 import statistics
 import time
 from collections import Counter
@@ -18,6 +19,7 @@ from datetime import date
 
 from app.agent.citations import is_refusal
 from app.agent.loop import AgentRun
+from app.core.config import get_settings
 from app.core.db import new_session
 from app.llm.call import LLMClient
 from eval.common import GOLD_PATH, documents_by_key, get_or_create_context, write_section
@@ -31,7 +33,9 @@ UNANSWERABLE = [
     ("u3", "How effective was the influenza vaccine in reducing hospital admissions in older adults?"),
     ("u4", "What were the results of the trial of cognitive behavioural therapy for insomnia?"),
 ]
-PAUSE_SECONDS = 4
+PAUSE_SECONDS = 20  # free tiers allow ~8,000 tokens/minute on Groq: pacing questions keeps the run from spending its time in 429 waits
+AGENT_TIMEOUT_SECONDS = 600.0  # the app default (180 s) is a user-facing limit; an evaluation should wait out rate limits instead of failing
+RAW_PATH = "eval/.faithfulness_raw.json"
 
 
 def load_gold() -> dict[str, dict]:
@@ -42,7 +46,9 @@ def run_one(db, ctx, question: str) -> dict:
     events: list[tuple[str, dict]] = []
     llm = LLMClient(reasoning_effort="low", max_retries=6, max_wait_seconds=90, on_wait=lambda role, s: events.append(("wait", {"seconds": s})))
     t0 = time.monotonic()
-    run = AgentRun(db=db, llm=llm, user_id=ctx.user.id, project_id=ctx.project.id, question=question, emit=lambda e, d: events.append((e, d)))
+    settings = get_settings().model_copy(update={"agent_timeout_seconds": AGENT_TIMEOUT_SECONDS})
+    run = AgentRun(db=db, llm=llm, user_id=ctx.user.id, project_id=ctx.project.id, question=question, emit=lambda e, d: events.append((e, d)),
+                   settings=settings)
     res = run.run()
     db.rollback()
     return {
@@ -64,7 +70,12 @@ def main() -> None:
     docs = documents_by_key(db, ctx)
     gold = load_gold()
     rows = []
+    stop_at = float(os.environ.get("FAITH_DEADLINE_EPOCH", "0")) or None  # stop starting new questions after this time and report what finished
+    partial = False
     for qid in ANSWERABLE:
+        if stop_at and time.time() > stop_at:
+            partial = True
+            break
         g = gold[qid]
         print(f"{qid}: {g['question']}", flush=True)
         r = run_one(db, ctx, g["question"])
@@ -76,19 +87,24 @@ def main() -> None:
         v = r["verification"] or {}
         print(f"   {r['status']} {r['latency_s']:.0f}s {r['tokens']} tok steps={r['steps']} cites={len(r['citations'])} "
               f"verdicts s/p/u={v.get('supported')}/{v.get('partial')}/{v.get('unsupported')} refused={is_refusal(r['answer'])} model={r['model']}", flush=True)
+        json.dump(rows, open(RAW_PATH, "w", encoding="utf-8"), indent=1, default=str)
         time.sleep(PAUSE_SECONDS)
     for qid, question in UNANSWERABLE:
+        if stop_at and time.time() > stop_at:
+            partial = True
+            break
         print(f"{qid}: {question}", flush=True)
         r = run_one(db, ctx, question)
         r["id"], r["answerable"], r["question"], r["cites_expected"] = qid, False, question, False
         rows.append(r)
         print(f"   {r['status']} {r['latency_s']:.0f}s {r['tokens']} tok refused={is_refusal(r['answer'])} cites={len(r['citations'])}", flush=True)
+        json.dump(rows, open(RAW_PATH, "w", encoding="utf-8"), indent=1, default=str)
         time.sleep(PAUSE_SECONDS)
-    json.dump(rows, open("eval/.faithfulness_raw.json", "w", encoding="utf-8"), indent=1, default=str)
-    write_report(rows)
+    json.dump(rows, open(RAW_PATH, "w", encoding="utf-8"), indent=1, default=str)
+    write_report(rows, partial)
 
 
-def write_report(rows: list[dict]) -> None:
+def write_report(rows: list[dict], partial: bool = False) -> None:
     ans = [r for r in rows if r["answerable"]]
     unans = [r for r in rows if not r["answerable"]]
     ok = [r for r in ans if r["status"] == "done"]
@@ -109,7 +125,7 @@ def write_report(rows: list[dict]) -> None:
     lines = [
         "## Answer faithfulness",
         "",
-        f"Run date: {date.today().isoformat()}",
+        f"Run date: {date.today().isoformat()}" + (" (PARTIAL: the run was stopped before every question was asked; see the counts below)" if partial else ""),
         "",
         "### Setup",
         "",

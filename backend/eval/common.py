@@ -17,7 +17,7 @@ GOLD_PATH = EVAL_DIR / "gold.jsonl"
 PARAPHRASE_PATH = EVAL_DIR / "gold_paraphrase.jsonl"
 EXTRACTION_GOLD_PATH = EVAL_DIR / "extraction_gold.json"
 RESULTS_PATH = EVAL_DIR / "results.md"
-SECTION_ORDER = ("retrieval", "faithfulness", "extraction")
+SECTION_ORDER = ("retrieval", "faithfulness", "extraction", "retrieval_2026_11_25", "faithfulness_2026_11_25")  # the last two keep the earlier numbers
 EVAL_EMAIL = "eval@trialsight.invalid"
 EVAL_PROJECT = "eval-corpus"
 
