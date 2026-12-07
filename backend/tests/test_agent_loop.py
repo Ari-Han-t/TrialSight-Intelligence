@@ -61,6 +61,7 @@ def rig(monkeypatch):
 
 
 def make(router, rec, **settings):
+    settings.setdefault("agent_prefetch", False)  # the scripted tool-call sequences below assume the model does the first search itself
     s = Settings(_env_file=None, **settings)
     return L.AgentRun(db=FakeDb(), llm=client(router), user_id=UID, project_id=PID, question="What was the dose?", emit=rec, settings=s)
 
@@ -249,3 +250,35 @@ def test_old_tool_results_are_compacted_but_the_newest_is_kept():
     sizes = [len(m["content"]) for m in msgs[1:]]
     assert sizes[-1] > 4000 and sizes[0] < 700 and "shortened" in msgs[1]["content"]
     assert sum(sizes) <= 9000 + 600 * 2
+
+
+def test_prefetch_searches_before_the_first_model_call(rig):
+    router = FakeRouter([text("The dose was 5 mg [c:1].")])
+    rec = Recorder()
+    res = make(router, rec, agent_prefetch=True).run()
+    assert res.status == "done" and res.steps == 1 and res.tool_calls == 1
+    assert rig["tool_calls"] == [("search_evidence", '{"query": "What was the dose?"}')]
+    msgs = router.stream_calls[0]["messages"]
+    assert [m["role"] for m in msgs] == ["system", "user", "assistant", "tool"]
+    assert msgs[2]["tool_calls"][0]["function"]["name"] == "search_evidence"
+    assert msgs[3]["content"] == "<data>passages</data>"
+    names = rec.names()
+    assert names.index("tool_call") < names.index("tool_result") < names.index("answer_delta")
+    assert rec.of("tool_call")[0]["step"] == 0
+    assert len(router.stream_calls) == 1  # one model round trip for the answer
+
+
+def test_prefetch_still_lets_the_model_use_more_tools(rig):
+    router = FakeRouter([[tool_call("read_pages", {"document_id": "d1", "pages": [2]})], text("See page 2 [c:1].")])
+    res = make(router, Recorder(), agent_prefetch=True).run()
+    assert res.steps == 2 and res.tool_calls == 2
+    assert [n for n, _ in rig["tool_calls"]] == ["search_evidence", "read_pages"]
+
+
+def test_prefetch_skipped_for_follow_up_questions(rig):
+    router = FakeRouter([[tool_call("search_evidence", {"query": "dose of the second trial"})], text("It was 3 mg [c:1].")])
+    run = make(router, Recorder(), agent_prefetch=True)
+    run.history = [("What was the dose?", "5 mg [c:1].")]
+    res = run.run()
+    assert res.steps == 2 and [n for n, _ in rig["tool_calls"]] == ["search_evidence"]
+    assert rig["tool_calls"][0][1] == '{"query": "dose of the second trial"}'

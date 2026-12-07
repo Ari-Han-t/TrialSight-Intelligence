@@ -46,6 +46,10 @@ SYSTEM_PROMPT = (
     "8. Be concise: short markdown, no preamble. Before your first tool call write one line (max 20 words) saying what you will look for.\n"
     "This is decision support for evidence appraisal, not medical advice."
 )
+PREFETCH_NOTE = (
+    "\n9. The question has already been searched once for you: see the search_evidence result below. Answer from it when it is sufficient. "
+    "Search again (different wording, a filter, read_pages or get_table) only when it is clearly not enough, and then do not repeat the same query."
+)
 FINAL_NUDGE = (
     "Stop using tools now. Write the final answer using only the evidence already retrieved, with [c:ID] citations. "
     f"If it is not enough to answer, begin with: {REFUSAL_PHRASE}."
@@ -157,6 +161,7 @@ class AgentRun:
         messages = self._messages()
         answer = ""
         tool_retry_done = False
+        prefetched = self._prefetch(messages)
         for step in range(1, s.agent_max_steps + 1):
             self.llm.check()
             compact_tool_messages(messages)
@@ -165,7 +170,7 @@ class AgentRun:
                 messages.append({"role": "system", "content": FINAL_NUDGE})
             res.steps = step
             try:
-                text, calls, streamed = self._call_step(messages, use_tools=not last, first_step=step == 1)
+                text, calls, streamed = self._call_step(messages, use_tools=not last, first_step=step == 1 and not prefetched)
                 log.info("agent step served", extra={"step": step, "model": self.llm.last_model, "tool_calls": len(calls)})
             except UpstreamError as exc:
                 # the provider can reject a malformed tool call (HTTP 400): retry once, then answer without tools
@@ -219,6 +224,31 @@ class AgentRun:
         if not answer:
             raise UpstreamError("The model returned no answer", code="empty_answer")
         self._messages_at_end = messages
+
+    def _prefetch(self, messages: list[dict]) -> bool:
+        """Run search_evidence on the question before the first model call and hand the passages to the model as if it had
+        called the tool itself. A fresh question almost always starts with that exact search, so this saves one model round trip
+        (and the tool schemas and system prompt it would re-send); the model can still call any tool afterwards. Skipped for
+        follow-up questions, whose wording is not a standalone query."""
+        if not self.s.agent_prefetch or self.history or len(self.question.strip()) < 8:
+            return False
+        args = json.dumps({"query": self.question.strip()[:400]})
+        call_id = "call_prefetch"
+        self.emit("plan", {"text": "Searching the project's documents for the question", "source": "derived"})
+        self.emit("tool_call", {"id": call_id, "step": 0, "name": "search_evidence", "arguments": _safe_json(args), "model": None})
+        t0 = time.monotonic()
+        out = T.run_tool(self.ctx, "search_evidence", args)
+        self.result.tool_calls += 1
+        self.ctx.tools_used.add("search_evidence")
+        self.emit("tool_result", {"id": call_id, "step": 0, "ok": out.ok, "ms": int((time.monotonic() - t0) * 1000),
+                                  **{k: v for k, v in out.summary.items() if k != "tool"}, "name": "search_evidence"})
+        if not out.ok:
+            return False
+        messages.append({"role": "assistant", "content": None, "tool_calls": [
+            {"id": call_id, "type": "function", "function": {"name": "search_evidence", "arguments": args}}]})
+        messages.append({"role": "tool", "tool_call_id": call_id, "content": out.content})
+        messages[0] = {"role": "system", "content": SYSTEM_PROMPT + PREFETCH_NOTE}
+        return True
 
     def _derived_plan(self, call: dict) -> str:
         args = _safe_json(call["arguments"])
